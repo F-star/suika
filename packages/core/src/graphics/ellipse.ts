@@ -1,4 +1,3 @@
-import { parseRGBAStr } from '@suika/common';
 import {
   applyMatrix,
   commandsToStr,
@@ -12,8 +11,6 @@ import {
   RenderDirty,
 } from '@suika/render';
 
-import { DOUBLE_PI } from '../constant';
-import { PaintType } from '../paint';
 import { type RenderView } from '../render/render_view';
 import { GraphicsType, type Optional } from '../type';
 import {
@@ -22,8 +19,6 @@ import {
   type IShapeViewRecord,
   SuikaGraphics,
 } from './graphics';
-import { type IDrawInfo } from './type';
-import { drawLayer } from './utils';
 
 export type EllipseAttrs = GraphicsAttrs;
 
@@ -54,95 +49,6 @@ export class SuikaEllipse extends SuikaGraphics<EllipseAttrs> {
         (rotatedHitPoint.y - cy) ** 2 / h ** 2 <=
       1
     );
-  }
-
-  override draw(drawInfo: IDrawInfo) {
-    if (this.shouldSkipDraw(drawInfo)) return;
-
-    const opacity = this.getOpacity() * (drawInfo.opacity ?? 1);
-    const { ctx, imgManager, smooth } = drawInfo;
-    const attrs = this.attrs;
-    const cx = attrs.width / 2;
-    const cy = attrs.height / 2;
-
-    ctx.save();
-    ctx.transform(...attrs.transform);
-    if (opacity < 1) {
-      ctx.globalAlpha = opacity;
-    }
-
-    const draw = (layerCtx: CanvasRenderingContext2D) => {
-      layerCtx.beginPath();
-      layerCtx.ellipse(
-        cx,
-        cy,
-        attrs.width / 2,
-        attrs.height / 2,
-        0,
-        0,
-        DOUBLE_PI,
-      );
-      for (const paint of attrs.fill ?? []) {
-        if (paint.visible === false) continue;
-        if (paint.type === PaintType.Solid) {
-          layerCtx.fillStyle = parseRGBAStr(paint.attrs);
-          layerCtx.fill();
-        } else if (paint.type === PaintType.Image) {
-          if (imgManager) {
-            layerCtx.clip();
-            this.fillImage(layerCtx, paint, imgManager, smooth);
-          } else {
-            console.warn('ImgManager is not provided');
-          }
-        }
-      }
-
-      if (attrs.strokeWidth) {
-        layerCtx.lineWidth = attrs.strokeWidth;
-        for (const paint of attrs.stroke ?? []) {
-          if (paint.visible === false) continue;
-          if (paint.type === PaintType.Solid) {
-            layerCtx.strokeStyle = parseRGBAStr(paint.attrs);
-            layerCtx.stroke();
-          } else if (paint.type === PaintType.Image) {
-            // TODO:
-          }
-        }
-      }
-
-      layerCtx.closePath();
-    };
-
-    if (opacity !== 1) {
-      drawLayer({
-        originCtx: ctx,
-        viewSize: this.doc.getDeviceViewSize(),
-        draw,
-      });
-    } else {
-      draw(ctx);
-    }
-
-    ctx.restore();
-  }
-
-  override drawOutline(
-    ctx: CanvasRenderingContext2D,
-    stroke: string,
-    strokeWidth: number,
-  ) {
-    const { width, height } = this.attrs;
-    const cx = width / 2;
-    const cy = height / 2;
-
-    ctx.transform(...this.getWorldTransform());
-
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = strokeWidth;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, width / 2, height / 2, 0, 0, DOUBLE_PI);
-    ctx.stroke();
-    ctx.closePath();
   }
 
   override getSVGTagHead(offset?: IPoint) {

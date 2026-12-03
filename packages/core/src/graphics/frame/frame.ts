@@ -1,7 +1,5 @@
-import { parseRGBAStr } from '@suika/common';
 import {
   boxToRect,
-  type IMatrixArr,
   type IPoint,
   isPointInBox,
   isPointInTransformedRect,
@@ -15,7 +13,6 @@ import {
   RenderDirty,
 } from '@suika/render';
 
-import { type IPaint, PaintType } from '../../paint';
 import { type RenderView } from '../../render/render_view';
 import { GraphicsType, type Optional } from '../../type';
 import {
@@ -24,7 +21,7 @@ import {
   type IShapeViewRecord,
   SuikaGraphics,
 } from '../graphics';
-import { type IDrawInfo, type IHitOptions } from '../type';
+import { type IHitOptions } from '../type';
 
 interface FrameAttrs extends GraphicsAttrs {
   resizeToFit: boolean;
@@ -125,117 +122,8 @@ export class SuikaFrame extends SuikaGraphics<FrameAttrs> {
     return true;
   }
 
-  private _realDraw(
-    drawInfo: IDrawInfo,
-    overrideStyle?: {
-      fill?: IPaint[];
-      stroke?: IPaint[];
-      strokeWidth?: number;
-      transform: IMatrixArr;
-    },
-  ) {
-    const attrs = this.attrs;
-    const { fill, strokeWidth, stroke, transform } =
-      overrideStyle || this.attrs;
-
-    const { ctx, imgManager, smooth } = drawInfo;
-    ctx.save();
-    ctx.transform(...transform);
-    const opacity = drawInfo.opacity ?? 1;
-    if (opacity < 1) {
-      ctx.globalAlpha = opacity;
-    }
-    ctx.beginPath();
-
-    // TODO: support cornerRadius
-    ctx.rect(0, 0, attrs.width, attrs.height);
-
-    // FIXME: move to viewport coord
-    // ctx.save();
-    // ctx.fillStyle = '#acacac';
-    // ctx.fillText(attrs.objectName, 0, 0);
-    // ctx.restore();
-
-    for (const paint of fill ?? []) {
-      if (paint.visible === false) continue;
-      switch (paint.type) {
-        case PaintType.Solid: {
-          ctx.fillStyle = parseRGBAStr(paint.attrs);
-          ctx.fill();
-          break;
-        }
-        case PaintType.Image: {
-          if (imgManager) {
-            this.fillImage(ctx, paint, imgManager, smooth);
-          } else {
-            console.warn('ImgManager is not provided');
-          }
-        }
-      }
-    }
-    if (strokeWidth) {
-      ctx.lineWidth = strokeWidth;
-      for (const paint of stroke ?? []) {
-        if (paint.visible === false) continue;
-        switch (paint.type) {
-          case PaintType.Solid: {
-            ctx.strokeStyle = parseRGBAStr(paint.attrs);
-            ctx.stroke();
-            break;
-          }
-          case PaintType.Image: {
-            // TODO: stroke image
-          }
-        }
-      }
-    }
-    ctx.closePath();
-    ctx.restore();
-  }
-
   isGroup() {
     return this.attrs.resizeToFit;
-  }
-
-  drawText(ctx: CanvasRenderingContext2D, x: number, y: number) {
-    if (!this.isVisible()) return;
-    const rotation = this.getRotate();
-    const matrix = new Matrix()
-      .translate(-x, -y)
-      .rotate(rotation)
-      .translate(x, y);
-    ctx.save();
-    ctx.fillStyle = '#acacac';
-    ctx.font = '11px sans-serif';
-    ctx.transform(...matrix.getArray());
-    ctx.fillText(this.attrs.objectName, x, y);
-    ctx.restore();
-  }
-
-  override draw(drawInfo: IDrawInfo) {
-    if (this.shouldSkipDraw(drawInfo)) return;
-    const opacity = this.getOpacity() * (drawInfo.opacity ?? 1);
-
-    drawInfo = {
-      ...drawInfo,
-      opacity,
-    };
-
-    if (!this.isGroup()) {
-      this._realDraw(drawInfo);
-    }
-    const { ctx } = drawInfo;
-    if (!this.isGroup()) {
-      ctx.save();
-      // ctx.transform(...this.attrs.transform);
-      // ctx.beginPath();
-      // ctx.rect(0, 0, this.attrs.width, this.attrs.height);
-      ctx.clip();
-    }
-    super.draw(drawInfo);
-    if (!this.isGroup()) {
-      ctx.restore();
-    }
   }
 
   override hitTest(point: IPoint, padding = 0): boolean {

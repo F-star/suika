@@ -57,7 +57,6 @@ interface Events {
 export class SuikaEditor {
   containerElement: HTMLDivElement;
   canvasElement: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
   renderView?: RenderView;
   renderBackend?: RenderBackend;
   guideManager?: GuideManager;
@@ -140,11 +139,9 @@ export class SuikaEditor {
       } else {
         this.canvasElement = document.createElement('canvas');
       }
-      this.ctx = this.canvasElement.getContext('2d')!;
     } else {
       this.canvasElement = document.createElement('canvas');
       this.containerElement.appendChild(this.canvasElement);
-      this.ctx = this.canvasElement.getContext('2d')!;
     }
 
     this.setting = new Setting(options.userPreference);

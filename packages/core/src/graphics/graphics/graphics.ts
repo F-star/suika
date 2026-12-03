@@ -1,5 +1,4 @@
 import {
-  calcCoverScale,
   cloneDeep,
   genUuid,
   isEqual,
@@ -45,13 +44,7 @@ import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 
 import { HALF_PI } from '../../constant';
 import { type ControlHandle } from '../../control_handle_manager';
-import { type ImgManager } from '../../Img_manager';
-import {
-  DEFAULT_IMAGE,
-  isPaintsShouldRender,
-  type PaintImage,
-  PaintType,
-} from '../../paint';
+import { isPaintsShouldRender, PaintType } from '../../paint';
 import { type RenderView } from '../../render/render_view';
 import {
   GraphicsType,
@@ -59,9 +52,8 @@ import {
   type IObject,
   type Optional,
 } from '../../type';
-import { drawRoundRectPath } from '../../utils';
 import { type SuikaDocument } from '../document';
-import { type IDrawInfo, type IHitOptions } from '../type';
+import { type IHitOptions } from '../type';
 import {
   type GraphicsAttrs,
   type IAdvancedAttrs,
@@ -571,111 +563,6 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
     );
 
     this.updateAttrs(rect, { finishRecomputed: true });
-  }
-
-  protected shouldSkipDraw(drawInfo: IDrawInfo) {
-    if (!this.isVisible()) return true;
-    const opacity = this.getOpacity() * (drawInfo.opacity ?? 1);
-    if (opacity === 0) return true;
-
-    if (
-      drawInfo.viewportArea &&
-      !this.strokeAABBIntersectWithBox(drawInfo.viewportArea)
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  draw(drawInfo: IDrawInfo) {
-    if (this.shouldSkipDraw(drawInfo)) return;
-
-    const { ctx } = drawInfo;
-
-    ctx.save();
-    ctx.transform(...this.attrs.transform);
-    for (const child of this.children) {
-      child.draw(drawInfo);
-    }
-    ctx.restore();
-  }
-
-  drawOutline(
-    ctx: CanvasRenderingContext2D,
-    stroke: string,
-    strokeWidth: number,
-  ) {
-    const { width, height } = this.attrs;
-    ctx.transform(...this.getWorldTransform());
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = strokeWidth;
-    ctx.beginPath();
-    ctx.rect(0, 0, width, height);
-    ctx.stroke();
-    ctx.closePath();
-  }
-
-  /**
-   * fill image
-   *
-   * reference: https://mp.weixin.qq.com/s/TSpZv_0VJtxPTCCzEqDl8Q
-   */
-  protected fillImage(
-    ctx: CanvasRenderingContext2D,
-    paint: PaintImage,
-    imgManager: ImgManager,
-    smooth = true,
-    cornerRadius = 0,
-  ) {
-    const src = paint.attrs.src;
-    const width = this.attrs.width;
-    const height = this.attrs.height;
-    const x = 0;
-    const y = 0;
-    let img: CanvasImageSource | undefined = undefined;
-
-    // anti-aliasing
-    ctx.imageSmoothingEnabled = smooth;
-
-    if (src) {
-      imgManager.addImg(src);
-      img = imgManager.getImg(src);
-    } else {
-      ctx.imageSmoothingEnabled = false;
-      img = DEFAULT_IMAGE;
-    }
-
-    if (!img) {
-      return;
-    }
-
-    // reference: https://mp.weixin.qq.com/s/TSpZv_0VJtxPTCCzEqDl8Q
-    const scale = calcCoverScale(img.width, img.height, width, height);
-
-    const sx = img.width / 2 - width / scale / 2;
-    const sy = img.height / 2 - height / scale / 2;
-
-    if (cornerRadius) {
-      ctx.save();
-      drawRoundRectPath(ctx, x, y, width, height, cornerRadius);
-      ctx.clip();
-    }
-
-    ctx.drawImage(
-      img,
-      sx,
-      sy,
-      width / scale,
-      height / scale,
-      x,
-      y,
-      width,
-      height,
-    );
-
-    if (cornerRadius) {
-      ctx.restore();
-    }
   }
 
   static dMove(graphicsArr: SuikaGraphics[], dx: number, dy: number) {

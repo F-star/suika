@@ -1,4 +1,4 @@
-import { cloneDeep, parseHexToRGBA, parseRGBAStr } from '@suika/common';
+import { cloneDeep } from '@suika/common';
 import {
   applyMatrix,
   commandsToStr,
@@ -22,7 +22,6 @@ import {
 } from '@suika/geo';
 import { createPathGeometry, type PathShape, RenderDirty } from '@suika/render';
 
-import { type IPaint, PaintType } from '../../paint';
 import { type RenderView } from '../../render/render_view';
 import { GraphicsType, type Optional } from '../../type';
 import {
@@ -31,8 +30,6 @@ import {
   type IShapeViewRecord,
   SuikaGraphics,
 } from '../graphics';
-import { type IDrawInfo } from '../type';
-import { drawLayer } from '../utils';
 
 export interface PathAttrs extends GraphicsAttrs {
   pathData: IPathItem[];
@@ -199,138 +196,6 @@ export class SuikaPath extends SuikaGraphics<PathAttrs> {
       }
     }
     return pathData;
-  }
-
-  override draw(drawInfo: IDrawInfo) {
-    if (this.shouldSkipDraw(drawInfo)) return;
-
-    const opacity = this.getOpacity() * (drawInfo.opacity ?? 1);
-    this._realDraw({ ...drawInfo, opacity });
-  }
-
-  override drawOutline(
-    ctx: CanvasRenderingContext2D,
-    stroke: string,
-    strokeWidth: number,
-  ) {
-    this._realDraw(
-      { ctx },
-      {
-        stroke: [
-          {
-            type: PaintType.Solid,
-            attrs: parseHexToRGBA(stroke)!,
-          },
-        ],
-        strokeWidth,
-        transform: this.getWorldTransform(),
-      },
-    );
-  }
-
-  private _realDraw(
-    drawInfo: IDrawInfo,
-    overrideStyle?: {
-      fill?: IPaint[];
-      stroke?: IPaint[];
-      strokeWidth?: number;
-      transform?: IMatrixArr;
-    },
-  ) {
-    const { pathData } = this.attrs;
-    const transform = overrideStyle?.transform ?? this.attrs.transform;
-    const { fill, strokeWidth, stroke } = overrideStyle || this.attrs;
-    const { ctx, imgManager, smooth } = drawInfo;
-    ctx.save();
-    ctx.transform(...transform);
-    const opacity = drawInfo.opacity ?? 1;
-    if (opacity < 1) {
-      ctx.globalAlpha = opacity;
-    }
-
-    const draw = (layerCtx: CanvasRenderingContext2D) => {
-      layerCtx.beginPath();
-      for (const pathItem of pathData) {
-        const first = pathItem.segs[0];
-        if (!first) continue;
-        layerCtx.moveTo(first.point.x, first.point.y);
-
-        const segs = pathItem.segs;
-        for (let i = 1; i <= segs.length; i++) {
-          if (i === segs.length && !pathItem.closed) {
-            continue;
-          }
-          const currSeg = segs[i % segs.length];
-          const prevSeg = segs[i - 1];
-          const pointX = currSeg.point.x;
-          const pointY = currSeg.point.y;
-          const handle1 = SuikaPath.getHandleOut(prevSeg);
-          const handle2 = SuikaPath.getHandleIn(currSeg);
-          if (!handle1 && !handle2) {
-            layerCtx.lineTo(pointX, pointY);
-          } else {
-            layerCtx.bezierCurveTo(
-              handle1.x,
-              handle1.y,
-              handle2.x,
-              handle2.y,
-              pointX,
-              pointY,
-            );
-          }
-        }
-        if (pathItem.closed) {
-          layerCtx.closePath();
-        }
-      }
-
-      for (const paint of fill ?? []) {
-        if (paint.visible === false) continue;
-        switch (paint.type) {
-          case PaintType.Solid: {
-            layerCtx.fillStyle = parseRGBAStr(paint.attrs);
-            layerCtx.fill();
-            break;
-          }
-          case PaintType.Image: {
-            if (imgManager) {
-              layerCtx.clip();
-              this.fillImage(layerCtx, paint, imgManager, smooth);
-            } else {
-              console.warn('ImgManager is not provided');
-            }
-          }
-        }
-      }
-      if (strokeWidth) {
-        layerCtx.lineWidth = strokeWidth;
-        for (const paint of stroke ?? []) {
-          if (paint.visible === false) continue;
-          switch (paint.type) {
-            case PaintType.Solid: {
-              layerCtx.strokeStyle = parseRGBAStr(paint.attrs);
-              layerCtx.stroke();
-              break;
-            }
-            case PaintType.Image: {
-              // TODO: stroke image
-            }
-          }
-        }
-      }
-      layerCtx.closePath();
-    };
-
-    if (opacity !== 1) {
-      drawLayer({
-        originCtx: ctx,
-        viewSize: this.doc.getDeviceViewSize(),
-        draw,
-      });
-    } else {
-      draw(ctx);
-    }
-    ctx.restore();
   }
 
   override hitTest(point: IPoint, tol = 0): boolean {

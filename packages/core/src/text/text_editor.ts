@@ -2,7 +2,7 @@ import { cloneDeep, getContentLength, sliceContent } from '@suika/common';
 import { type IPoint } from '@suika/geo';
 
 import { type SuikaEditor } from '../editor';
-import { type IDrawInfo, SuikaText, type TextAttrs } from '../graphics';
+import { SuikaText, type TextAttrs } from '../graphics';
 import { type IMousemoveEvent } from '../host_event_manager';
 import { removeGraphicsAndRecord } from '../service/remove_service';
 import { Transaction } from '../transaction';
@@ -538,11 +538,5 @@ export class TextEditor {
       matrix,
       isCollapsed: this.selectionManager.isCollapsed(),
     };
-  }
-
-  drawRange(drawInfo: IDrawInfo) {
-    const data = this.getRangeRenderData();
-    if (!data) return;
-    this.selectionManager.draw(drawInfo, data.rects, data.matrix);
   }
 }

@@ -1,4 +1,3 @@
-import { parseRGBAStr } from '@suika/common';
 import {
   applyMatrix,
   getPointsBbox,
@@ -13,7 +12,6 @@ import {
   RenderDirty,
 } from '@suika/render';
 
-import { PaintType } from '../paint';
 import { type RenderView } from '../render/render_view';
 import { GraphicsType, type Optional } from '../type';
 import {
@@ -22,7 +20,6 @@ import {
   type IShapeViewRecord,
   SuikaGraphics,
 } from './graphics';
-import { type IDrawInfo } from './type';
 
 export type LineAttrs = GraphicsAttrs;
 
@@ -42,55 +39,6 @@ export class SuikaLine extends SuikaGraphics<LineAttrs> {
     opts: IGraphicsOpts,
   ) {
     super({ ...attrs, height: 0, type: GraphicsType.Line }, opts);
-  }
-
-  override draw(drawInfo: IDrawInfo) {
-    if (this.shouldSkipDraw(drawInfo)) return;
-
-    const opacity = this.getOpacity() * (drawInfo.opacity ?? 1);
-    const { ctx } = drawInfo;
-    const { width, transform, stroke, strokeWidth } = this.attrs;
-    ctx.save();
-    ctx.transform(...transform);
-    if (opacity < 1) {
-      ctx.globalAlpha = opacity;
-    }
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(width, 0);
-    if (strokeWidth) {
-      ctx.lineWidth = strokeWidth;
-      for (const paint of stroke ?? []) {
-        switch (paint.type) {
-          case PaintType.Solid: {
-            ctx.strokeStyle = parseRGBAStr(paint.attrs);
-            ctx.stroke();
-            break;
-          }
-          case PaintType.Image: {
-            // TODO: stroke image
-          }
-        }
-      }
-
-      ctx.closePath();
-      ctx.restore();
-    }
-  }
-
-  override drawOutline(
-    ctx: CanvasRenderingContext2D,
-    stroke: string,
-    strokeWidth: number,
-  ) {
-    ctx.transform(...this.getWorldTransform());
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(this.attrs.width, 0);
-    ctx.lineWidth = strokeWidth;
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-    ctx.closePath();
   }
 
   protected override getSVGTagHead(offset?: IPoint) {

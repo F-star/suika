@@ -1,7 +1,7 @@
-import { type IRect, Matrix } from '@suika/geo';
+import { Matrix } from '@suika/geo';
 
 import { type SuikaEditor } from '../editor';
-import { type IDrawInfo, type IPosition, type SuikaText } from '../graphics';
+import { type IPosition, type SuikaText } from '../graphics';
 
 export interface IRange {
   start: number;
@@ -294,37 +294,6 @@ export class SelectionManager {
       rects,
       matrix,
     };
-  }
-
-  draw(drawInfo: IDrawInfo, rects: IRect[], matrix: Matrix) {
-    // const range = this.getRange();
-    // const isDrawLine = range.start === range.end;
-    const { ctx } = drawInfo;
-    ctx.save();
-
-    if (this.isCollapsed()) {
-      const p1 = matrix.apply({ x: rects[0].x, y: rects[0].y });
-      const p2 = matrix.apply({
-        x: rects[0].x,
-        y: rects[0].y + rects[0].height,
-      });
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.closePath();
-
-      ctx.strokeStyle = this.editor.setting.get('textEditorCursorLineStroke');
-      ctx.lineWidth = this.editor.setting.get('textEditorCursorSize');
-      ctx.stroke();
-    } else {
-      ctx.transform(...matrix.getArray());
-      ctx.fillStyle = this.editor.setting.get('textEditorSelectionFill');
-      for (const rect of rects) {
-        ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
-      }
-    }
-
-    ctx.restore();
   }
 }
 

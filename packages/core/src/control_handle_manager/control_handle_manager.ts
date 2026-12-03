@@ -260,16 +260,6 @@ export class ControlHandleManager {
     return visibleHandles;
   }
 
-  draw(rect: ITransformRect | null) {
-    const visibleHandles = this.prepareHandlesForRender(rect);
-    const ctx = this.editor.ctx;
-    visibleHandles.forEach((handle) => {
-      ctx.save();
-      handle.graphics.draw({ ctx });
-      ctx.restore();
-    });
-  }
-
   getHandleInfoByPoint(hitPoint: IPoint): {
     handleName: string;
     cursor: ICursor;

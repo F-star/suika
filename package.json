@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "run-p common:dev icons:dev components:dev geo:dev render:dev render-canvas:dev core:dev app:dev",
-    "dev-m": "run-p common:dev icons:dev components:dev geo:dev render:dev core:dev app-m:dev",
+    "dev-m": "run-p common:dev icons:dev components:dev geo:dev render:dev render-canvas:dev core:dev app-m:dev",
     "build": "pnpm -r --filter !@suika/backend --filter !@suika/workbench exec pnpm run build",
     "app:dev": "pnpm --filter @suika/suika dev",
     "app-m:dev": "pnpm --filter @suika/suika-multiplayer dev",

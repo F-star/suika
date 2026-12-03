@@ -20,13 +20,7 @@ import {
   type SuikaGraphics,
 } from './graphics';
 import { type IHorizontalLine, type IVerticalLine } from './type';
-import {
-  bboxToBboxWithMid,
-  drawLine,
-  drawXShape,
-  pointsToHLines,
-  pointsToVLines,
-} from './utils';
+import { bboxToBboxWithMid, pointsToHLines, pointsToVLines } from './utils';
 
 /**
  * reference line
@@ -353,82 +347,5 @@ export class RefLine {
       vLines: this.toDrawVLines,
       hLines: this.toDrawHLines,
     };
-  }
-
-  drawRefLine(ctx: CanvasRenderingContext2D) {
-    ctx.save();
-
-    const color = this.editor.setting.get('refLineStroke');
-    ctx.fillStyle = color;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = this.editor.setting.get('refLineStrokeWidth');
-
-    const pointsSet = new Set<string>();
-    const pointSize = this.editor.setting.get('refLinePointSize');
-
-    this.drawVerticalLines(ctx, pointSize, pointsSet);
-    this.drawHorizontalLines(ctx, pointSize, pointsSet);
-
-    ctx.restore();
-  }
-
-  private drawVerticalLines(
-    ctx: CanvasRenderingContext2D,
-    pointSize: number,
-    pointsSet: Set<string>,
-  ) {
-    for (const vLine of this.toDrawVLines) {
-      let minY = Infinity;
-      let maxY = -Infinity;
-
-      const { x } = this.editor.toViewportPt({ x: vLine.x, y: 0 });
-      for (const y_ of vLine.ys) {
-        // TODO: optimize
-        const { y } = this.editor.toViewportPt({ x: 0, y: y_ });
-        minY = Math.min(minY, y);
-        maxY = Math.max(maxY, y);
-
-        // prevent draw same points again
-        const key = `${x},${y}`;
-        if (pointsSet.has(key)) {
-          continue;
-        }
-        pointsSet.add(key);
-
-        drawXShape(ctx, x, y, pointSize);
-      }
-
-      drawLine(ctx, x, minY, x, maxY);
-    }
-  }
-
-  private drawHorizontalLines(
-    ctx: CanvasRenderingContext2D,
-    pointSize: number,
-    pointsSet: Set<string>,
-  ) {
-    for (const hLine of this.toDrawHLines) {
-      let minX = Infinity;
-      let maxX = -Infinity;
-
-      const { y } = this.editor.toViewportPt({ x: 0, y: hLine.y });
-
-      for (const x_ of hLine.xs) {
-        const { x } = this.editor.toViewportPt({ x: x_, y: 0 });
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x);
-
-        // prevent draw same points again
-        const key = `${x},${y}`;
-        if (pointsSet.has(key)) {
-          continue;
-        }
-        pointsSet.add(key);
-
-        drawXShape(ctx, x, y, pointSize);
-      }
-
-      drawLine(ctx, minX, y, maxX, y);
-    }
   }
 }

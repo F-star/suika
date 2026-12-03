@@ -24,6 +24,7 @@
     "@suika/core": "workspace:^",
     "@suika/geo": "workspace:^",
     "@suika/icons": "workspace:^",
+    "@suika/render-canvas": "workspace:^",
     "@tailwindcss/vite": "^4.1.15",
     "ahooks": "^3.7.4",
     "axios": "^1.7.3",

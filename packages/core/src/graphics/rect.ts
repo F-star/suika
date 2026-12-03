@@ -1,4 +1,4 @@
-import { cloneDeep, parseHexToRGBA, parseRGBAStr } from '@suika/common';
+import { cloneDeep, parseHexToRGBA } from '@suika/common';
 import {
   applyMatrix,
   commandsToStr,
@@ -12,7 +12,7 @@ import {
 import { createRectGeometry, type PathShape, RenderDirty } from '@suika/render';
 
 import { ControlHandle } from '../control_handle_manager';
-import { type IPaint, PaintType } from '../paint';
+import { PaintType } from '../paint';
 import { type RenderView } from '../render/render_view';
 import { GraphicsType, type Optional } from '../type';
 import { SuikaEllipse } from './ellipse';
@@ -22,8 +22,6 @@ import {
   type IShapeViewRecord,
   SuikaGraphics,
 } from './graphics';
-import { type IDrawInfo } from './type';
-import { drawLayer } from './utils';
 
 export interface RectAttrs extends GraphicsAttrs {
   cornerRadius?: number;
@@ -61,112 +59,6 @@ export class SuikaRect extends SuikaGraphics<RectAttrs> {
 
   private getMaxCornerRadius() {
     return Math.min(this.attrs.width, this.attrs.height) / 2;
-  }
-
-  private _realDraw(
-    drawInfo: IDrawInfo,
-    overrideStyle?: {
-      fill?: IPaint[];
-      stroke?: IPaint[];
-      strokeWidth?: number;
-      transform: IMatrixArr;
-    },
-  ) {
-    const { ctx, imgManager, smooth } = drawInfo;
-    const attrs = this.attrs;
-    const { fill, strokeWidth, stroke, transform } =
-      overrideStyle || this.attrs;
-
-    ctx.save();
-    ctx.transform(...transform);
-
-    const draw = (layerCtx: CanvasRenderingContext2D) => {
-      layerCtx.beginPath();
-      if (attrs.cornerRadius) {
-        layerCtx.roundRect(0, 0, attrs.width, attrs.height, attrs.cornerRadius);
-      } else {
-        layerCtx.rect(0, 0, attrs.width, attrs.height);
-      }
-
-      for (const paint of fill ?? []) {
-        if (paint.visible === false) continue;
-        switch (paint.type) {
-          case PaintType.Solid: {
-            layerCtx.fillStyle = parseRGBAStr(paint.attrs);
-            layerCtx.fill();
-            break;
-          }
-          case PaintType.Image: {
-            if (imgManager) {
-              const maxCornerRadius = this.getMaxCornerRadius();
-              const cornerRadius = Math.min(
-                attrs.cornerRadius ?? 0,
-                maxCornerRadius,
-              );
-              this.fillImage(layerCtx, paint, imgManager, smooth, cornerRadius);
-            } else {
-              console.warn('ImgManager is not provided');
-            }
-          }
-        }
-      }
-      if (strokeWidth) {
-        layerCtx.lineWidth = strokeWidth;
-        for (const paint of stroke ?? []) {
-          if (paint.visible === false) continue;
-          switch (paint.type) {
-            case PaintType.Solid: {
-              layerCtx.strokeStyle = parseRGBAStr(paint.attrs);
-              layerCtx.stroke();
-              break;
-            }
-            case PaintType.Image: {
-              // TODO: stroke image
-            }
-          }
-        }
-      }
-      layerCtx.closePath();
-    };
-
-    const opacity = drawInfo.opacity ?? 1;
-    if (opacity < 1) {
-      ctx.globalAlpha = opacity;
-    }
-
-    if (opacity !== 1) {
-      drawLayer({
-        originCtx: ctx,
-        viewSize: this.doc.getDeviceViewSize(),
-        draw,
-      });
-    } else {
-      draw(ctx);
-    }
-
-    ctx.restore();
-  }
-
-  override draw(drawInfo: IDrawInfo) {
-    if (this.shouldSkipDraw(drawInfo)) return;
-
-    const opacity = this.getOpacity() * (drawInfo.opacity ?? 1);
-    this._realDraw({ ...drawInfo, opacity });
-  }
-
-  override drawOutline(
-    ctx: CanvasRenderingContext2D,
-    stroke: string,
-    strokeWidth: number,
-  ) {
-    this._realDraw(
-      { ctx },
-      {
-        stroke: [{ type: PaintType.Solid, attrs: parseHexToRGBA(stroke)! }],
-        strokeWidth,
-        transform: this.getWorldTransform(),
-      },
-    );
   }
 
   /**
