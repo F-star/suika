@@ -15,6 +15,8 @@ import {
 
 import { type CachedPathEntry, type CanvasPathCache } from './path_builder';
 
+export type CanvasShapeMutateCallback = (shape: CanvasShapeBase) => void;
+
 export abstract class CanvasShapeBase implements Shape {
   abstract readonly type: ShapeType;
   readonly ownerId: string;
@@ -22,22 +24,36 @@ export abstract class CanvasShapeBase implements Shape {
   parent: CanvasGroupShape | null = null;
   destroyed = false;
 
-  constructor(ownerId: string) {
+  constructor(
+    ownerId: string,
+    protected readonly onMutate?: CanvasShapeMutateCallback,
+  ) {
     this.ownerId = ownerId;
+  }
+
+  protected notifyMutated(): void {
+    this.onMutate?.(this);
   }
 
   setState(patch: Partial<ShapeState>): void {
     if (this.destroyed) {
       return;
     }
+    let changed = false;
     if (patch.transform !== undefined) {
       this.state.transform = [...patch.transform];
+      changed = true;
     }
-    if (patch.visible !== undefined) {
+    if (patch.visible !== undefined && patch.visible !== this.state.visible) {
       this.state.visible = patch.visible;
+      changed = true;
     }
-    if (patch.opacity !== undefined) {
+    if (patch.opacity !== undefined && patch.opacity !== this.state.opacity) {
       this.state.opacity = patch.opacity;
+      changed = true;
+    }
+    if (changed) {
+      this.notifyMutated();
     }
   }
 
@@ -45,6 +61,7 @@ export abstract class CanvasShapeBase implements Shape {
     if (this.destroyed) {
       return;
     }
+    this.notifyMutated();
     this.destroyed = true;
     if (this.parent) {
       this.parent.remove(this);
@@ -60,8 +77,12 @@ export class CanvasGroupShape extends CanvasShapeBase implements GroupShape {
   clipPathEntry: CachedPathEntry | null = null;
   isolated = false;
 
-  constructor(ownerId: string, private readonly pathCache: CanvasPathCache) {
-    super(ownerId);
+  constructor(
+    ownerId: string,
+    private readonly pathCache: CanvasPathCache,
+    onMutate?: CanvasShapeMutateCallback,
+  ) {
+    super(ownerId, onMutate);
   }
 
   insert(child: Shape, before?: Shape): void {
@@ -89,12 +110,14 @@ export class CanvasGroupShape extends CanvasShapeBase implements GroupShape {
       if (idx !== -1) {
         this.children.splice(idx, 0, child);
         child.parent = this;
+        this.notifyMutated();
         return;
       }
     }
 
     this.children.push(child);
     child.parent = this;
+    this.notifyMutated();
   }
 
   remove(child: Shape): void {
@@ -102,6 +125,7 @@ export class CanvasGroupShape extends CanvasShapeBase implements GroupShape {
     if (idx !== -1) {
       this.children.splice(idx, 1);
       (child as CanvasShapeBase).parent = null;
+      this.notifyMutated();
     }
   }
 
@@ -120,13 +144,17 @@ export class CanvasGroupShape extends CanvasShapeBase implements GroupShape {
       this.clipCacheKey = key;
       this.clipPathEntry = entry;
     }
+    this.notifyMutated();
   }
 
   setIsolated(isolated: boolean): void {
     if (this.destroyed) {
       return;
     }
-    this.isolated = isolated;
+    if (this.isolated !== isolated) {
+      this.isolated = isolated;
+      this.notifyMutated();
+    }
   }
 
   override destroy(): void {
@@ -155,8 +183,12 @@ export class CanvasPathShape extends CanvasShapeBase implements PathShape {
   pathEntry: CachedPathEntry | null = null;
   paints: PaintStack = { fills: [], strokes: [] };
 
-  constructor(ownerId: string, private readonly pathCache: CanvasPathCache) {
-    super(ownerId);
+  constructor(
+    ownerId: string,
+    private readonly pathCache: CanvasPathCache,
+    onMutate?: CanvasShapeMutateCallback,
+  ) {
+    super(ownerId, onMutate);
   }
 
   setGeometry(geometry: GeometryResource): void {
@@ -175,6 +207,7 @@ export class CanvasPathShape extends CanvasShapeBase implements PathShape {
     this.geometry = geometry;
     this.geometryCacheKey = key;
     this.pathEntry = entry;
+    this.notifyMutated();
   }
 
   setPaints(paints: PaintStack): void {
@@ -182,6 +215,7 @@ export class CanvasPathShape extends CanvasShapeBase implements PathShape {
       return;
     }
     this.paints = paints;
+    this.notifyMutated();
   }
 
   override destroy(): void {
@@ -208,8 +242,12 @@ export class CanvasGlyphRunShape
   glyphEntries: CachedPathEntry[] = [];
   paints: PaintStack = { fills: [], strokes: [] };
 
-  constructor(ownerId: string, private readonly pathCache: CanvasPathCache) {
-    super(ownerId);
+  constructor(
+    ownerId: string,
+    private readonly pathCache: CanvasPathCache,
+    onMutate?: CanvasShapeMutateCallback,
+  ) {
+    super(ownerId, onMutate);
   }
 
   private releaseGlyphCache(): void {
@@ -238,6 +276,7 @@ export class CanvasGlyphRunShape
       this.glyphCacheKeys.push(key);
       this.glyphEntries.push(entry);
     }
+    this.notifyMutated();
   }
 
   setPaints(paints: PaintStack): void {
@@ -245,6 +284,7 @@ export class CanvasGlyphRunShape
       return;
     }
     this.paints = paints;
+    this.notifyMutated();
   }
 
   override destroy(): void {
@@ -269,6 +309,7 @@ export class CanvasTextLabelShape
       return;
     }
     this.label = label;
+    this.notifyMutated();
   }
 
   override destroy(): void {

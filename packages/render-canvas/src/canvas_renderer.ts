@@ -1,4 +1,11 @@
-import { Matrix } from '@suika/geo';
+import {
+  applyMatrix,
+  type IBox,
+  type IMatrixArr,
+  isBoxIntersect,
+  Matrix,
+  multiplyMatrix,
+} from '@suika/geo';
 import {
   createDefaultViewport,
   type CreateRendererOptions,
@@ -43,7 +50,32 @@ let nextRendererSeq = 1;
 export interface CanvasRendererOptions extends CreateRendererOptions {
   /** Optional custom canvas factory for headless or test environments. */
   createCanvas?: CanvasFactory;
+  /**
+   * Maintain an in-memory offscreen cache of the content layer so guide-only
+   * updates blit cached content without re-drawing the document tree.
+   * Defaults to true.
+   */
+  enableContentCache?: boolean;
 }
+
+const transformBox = (box: IBox, m: IMatrixArr, pad = 0): IBox => {
+  const p1 = applyMatrix(m, { x: box.minX, y: box.minY });
+  const p2 = applyMatrix(m, { x: box.maxX, y: box.minY });
+  const p3 = applyMatrix(m, { x: box.maxX, y: box.maxY });
+  const p4 = applyMatrix(m, { x: box.minX, y: box.maxY });
+  return {
+    minX: Math.min(p1.x, p2.x, p3.x, p4.x) - pad,
+    minY: Math.min(p1.y, p2.y, p3.y, p4.y) - pad,
+    maxX: Math.max(p1.x, p2.x, p3.x, p4.x) + pad,
+    maxY: Math.max(p1.y, p2.y, p3.y, p4.y) + pad,
+  };
+};
+
+const getMatrixMaxScale = (m: IMatrixArr): number => {
+  const sx = Math.hypot(m[0], m[1]);
+  const sy = Math.hypot(m[2], m[3]);
+  return Math.max(sx, sy);
+};
 
 const defaultCanvasFactory: CanvasFactory = () => {
   return document.createElement('canvas');
@@ -71,6 +103,12 @@ export class CanvasRenderer implements Renderer {
 
   private readonly canvas: CanvasLike;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly createCanvas: CanvasFactory;
+  private readonly enableContentCache: boolean;
+  private contentCacheCanvas: CanvasLike | null = null;
+  private contentCacheCtx: CanvasRenderingContext2D | null = null;
+  private contentDirty = true;
+
   private readonly container?: HTMLElement;
   private readonly pathCache = new CanvasPathCache();
   private readonly imageCache: CanvasImageCache;
@@ -82,10 +120,33 @@ export class CanvasRenderer implements Renderer {
   private dpr = 1;
   private destroyed = false;
   private frameCommitCount = 0;
+  private contentRenderCount = 0;
+  private contentCacheHitCount = 0;
+  private lastFrameCulledCount = 0;
+  private totalCulledCount = 0;
+
+  private readonly handleNodeMutated = (shape: CanvasShapeBase): void => {
+    if (this.contentDirty) {
+      return;
+    }
+    let curr: CanvasShapeBase | null = shape;
+    while (curr) {
+      if (curr === this.contentRoot) {
+        this.contentDirty = true;
+        return;
+      }
+      if (curr === this.guideRoot) {
+        return;
+      }
+      curr = curr.parent;
+    }
+  };
 
   constructor(options: CanvasRendererOptions) {
     this.id = `canvas-renderer-${nextRendererSeq++}`;
     const createCanvas = options.createCanvas ?? defaultCanvasFactory;
+    this.createCanvas = createCanvas;
+    this.enableContentCache = options.enableContentCache ?? true;
     this.canvas = createCanvas();
     const ctx = this.canvas.getContext('2d');
     if (!ctx) {
@@ -101,27 +162,46 @@ export class CanvasRenderer implements Renderer {
       options.container.appendChild(this.element);
     }
 
-    this.imageCache = new CanvasImageCache(createCanvas, options.onInvalidate);
+    this.imageCache = new CanvasImageCache(createCanvas, () => {
+      this.contentDirty = true;
+      options.onInvalidate();
+    });
     this.surfacePool = new OffscreenSurfacePool(createCanvas);
 
-    this.contentRoot = new CanvasGroupShape(this.id, this.pathCache);
-    this.guideRoot = new CanvasGroupShape(this.id, this.pathCache);
+    this.contentRoot = new CanvasGroupShape(
+      this.id,
+      this.pathCache,
+      this.handleNodeMutated,
+    );
+    this.guideRoot = new CanvasGroupShape(
+      this.id,
+      this.pathCache,
+      this.handleNodeMutated,
+    );
   }
 
   createGroup(): GroupShape {
-    return new CanvasGroupShape(this.id, this.pathCache);
+    return new CanvasGroupShape(
+      this.id,
+      this.pathCache,
+      this.handleNodeMutated,
+    );
   }
 
   createPath(): PathShape {
-    return new CanvasPathShape(this.id, this.pathCache);
+    return new CanvasPathShape(this.id, this.pathCache, this.handleNodeMutated);
   }
 
   createGlyphRun(): GlyphRunShape {
-    return new CanvasGlyphRunShape(this.id, this.pathCache);
+    return new CanvasGlyphRunShape(
+      this.id,
+      this.pathCache,
+      this.handleNodeMutated,
+    );
   }
 
   createTextLabel(): TextLabelShape {
-    return new CanvasTextLabelShape(this.id);
+    return new CanvasTextLabelShape(this.id, this.handleNodeMutated);
   }
 
   setViewport(viewport: RenderViewport): void {
@@ -129,18 +209,79 @@ export class CanvasRenderer implements Renderer {
       ...viewport,
       viewMatrix: [...viewport.viewMatrix],
     };
+    this.contentDirty = true;
   }
 
   resize(width: number, height: number, dpr: number): void {
     this.width = Math.max(0, width);
     this.height = Math.max(0, height);
     this.dpr = Math.max(1, dpr);
-    this.canvas.width = Math.round(this.width * this.dpr);
-    this.canvas.height = Math.round(this.height * this.dpr);
+    const pixelW = Math.round(this.width * this.dpr);
+    const pixelH = Math.round(this.height * this.dpr);
+    this.canvas.width = pixelW;
+    this.canvas.height = pixelH;
     if (this.canvas.style) {
       this.canvas.style.width = `${this.width}px`;
       this.canvas.style.height = `${this.height}px`;
     }
+    this.contentDirty = true;
+  }
+
+  private ensureContentCacheSurface(
+    pixelW: number,
+    pixelH: number,
+  ): CanvasRenderingContext2D | null {
+    if (!this.enableContentCache || pixelW <= 0 || pixelH <= 0) {
+      return null;
+    }
+    if (!this.contentCacheCanvas) {
+      this.contentCacheCanvas = this.createCanvas();
+      this.contentCacheCtx = this.contentCacheCanvas.getContext('2d');
+    }
+    if (!this.contentCacheCtx) {
+      return null;
+    }
+    if (
+      this.contentCacheCanvas.width !== pixelW ||
+      this.contentCacheCanvas.height !== pixelH
+    ) {
+      this.contentCacheCanvas.width = pixelW;
+      this.contentCacheCanvas.height = pixelH;
+      this.contentDirty = true;
+    }
+    return this.contentCacheCtx;
+  }
+
+  private renderContentToTarget(
+    targetCtx: CanvasRenderingContext2D,
+    pixelW: number,
+    pixelH: number,
+    viewportBounds: IBox | null,
+  ): void {
+    targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+    targetCtx.clearRect(0, 0, pixelW, pixelH);
+
+    if (this.viewport.backgroundColor) {
+      targetCtx.save();
+      targetCtx.fillStyle = this.viewport.backgroundColor;
+      targetCtx.fillRect(0, 0, pixelW, pixelH);
+      targetCtx.restore();
+    }
+
+    targetCtx.save();
+    const contentMatrix = new Matrix()
+      .scale(this.dpr, this.dpr)
+      .append(new Matrix(...this.viewport.viewMatrix))
+      .getArray();
+    targetCtx.setTransform(...contentMatrix);
+    this.renderNode(
+      targetCtx,
+      this.contentRoot,
+      1,
+      contentMatrix,
+      viewportBounds,
+    );
+    targetCtx.restore();
   }
 
   commitFrame(): void {
@@ -148,31 +289,51 @@ export class CanvasRenderer implements Renderer {
       return;
     }
     this.frameCommitCount += 1;
+    this.lastFrameCulledCount = 0;
+
+    const pixelW = this.canvas.width;
+    const pixelH = this.canvas.height;
+    const viewportBounds: IBox | null =
+      pixelW > 0 && pixelH > 0
+        ? { minX: 0, minY: 0, maxX: pixelW, maxY: pixelH }
+        : null;
 
     const ctx = this.ctx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const cacheCtx = this.ensureContentCacheSurface(pixelW, pixelH);
 
-    if (this.viewport.backgroundColor) {
-      ctx.save();
-      ctx.fillStyle = this.viewport.backgroundColor;
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      ctx.restore();
+    if (cacheCtx && this.contentCacheCanvas) {
+      if (this.contentDirty) {
+        this.renderContentToTarget(cacheCtx, pixelW, pixelH, viewportBounds);
+        this.contentDirty = false;
+        this.contentRenderCount += 1;
+      } else {
+        this.contentCacheHitCount += 1;
+      }
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, pixelW, pixelH);
+      ctx.drawImage(
+        this.contentCacheCanvas as unknown as CanvasImageSource,
+        0,
+        0,
+        pixelW,
+        pixelH,
+        0,
+        0,
+        pixelW,
+        pixelH,
+      );
+    } else {
+      this.renderContentToTarget(ctx, pixelW, pixelH, viewportBounds);
+      this.contentDirty = false;
+      this.contentRenderCount += 1;
     }
-
-    // 1. Render contentRoot in scene space (dpr * viewMatrix)
-    ctx.save();
-    const contentMatrix = new Matrix()
-      .scale(this.dpr, this.dpr)
-      .append(new Matrix(...this.viewport.viewMatrix));
-    ctx.setTransform(...contentMatrix.getArray());
-    this.renderNode(ctx, this.contentRoot, 1);
-    ctx.restore();
 
     // 2. Render guideRoot in logical screen space (dpr)
     ctx.save();
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.renderNode(ctx, this.guideRoot, 1);
+    const guideMatrix: IMatrixArr = [this.dpr, 0, 0, this.dpr, 0, 0];
+    ctx.setTransform(...guideMatrix);
+    this.renderNode(ctx, this.guideRoot, 1, guideMatrix, null);
     ctx.restore();
   }
 
@@ -216,6 +377,8 @@ export class CanvasRenderer implements Renderer {
     this.pathCache.clear();
     this.imageCache.destroy();
     this.surfacePool.clear();
+    this.contentCacheCanvas = null;
+    this.contentCacheCtx = null;
     if (this.container && this.element && this.element.parentNode) {
       this.element.parentNode.removeChild(this.element);
     }
@@ -224,6 +387,22 @@ export class CanvasRenderer implements Renderer {
   /** Diagnostics helpers for tests & benchmarks */
   get commitCount(): number {
     return this.frameCommitCount;
+  }
+
+  get contentDraws(): number {
+    return this.contentRenderCount;
+  }
+
+  get contentCacheHits(): number {
+    return this.contentCacheHitCount;
+  }
+
+  get lastFrameCulled(): number {
+    return this.lastFrameCulledCount;
+  }
+
+  get totalCulled(): number {
+    return this.totalCulledCount;
   }
 
   get geometryCacheSize(): number {
@@ -242,6 +421,8 @@ export class CanvasRenderer implements Renderer {
     ctx: CanvasRenderingContext2D,
     node: CanvasShapeBase,
     inheritedOpacity: number,
+    parentScreenMatrix: IMatrixArr,
+    viewportBounds: IBox | null,
   ): void {
     if (!node.state.visible || node.destroyed) {
       return;
@@ -251,12 +432,64 @@ export class CanvasRenderer implements Renderer {
       return;
     }
 
+    const screenMatrix = multiplyMatrix(
+      parentScreenMatrix,
+      node.state.transform,
+    );
+
+    // Viewport culling for leaf PathShapes and clipped Groups
+    if (viewportBounds) {
+      if (node.type === 'path') {
+        const pathNode = node as CanvasPathShape;
+        if (pathNode.geometry) {
+          let maxStroke = 0;
+          for (const s of pathNode.paints.strokes ?? []) {
+            if (s.width > maxStroke) maxStroke = s.width;
+          }
+          const pad =
+            maxStroke > 0
+              ? (maxStroke / 2) * getMatrixMaxScale(screenMatrix) + 2
+              : 1;
+          const screenBox = transformBox(
+            getGeometryBounds(pathNode.geometry),
+            screenMatrix,
+            pad,
+          );
+          if (!isBoxIntersect(screenBox, viewportBounds)) {
+            this.lastFrameCulledCount += 1;
+            this.totalCulledCount += 1;
+            return;
+          }
+        }
+      } else if (node.type === 'group') {
+        const groupNode = node as CanvasGroupShape;
+        if (groupNode.clipGeometry) {
+          const clipBox = transformBox(
+            getGeometryBounds(groupNode.clipGeometry),
+            screenMatrix,
+            2,
+          );
+          if (!isBoxIntersect(clipBox, viewportBounds)) {
+            this.lastFrameCulledCount += 1;
+            this.totalCulledCount += 1;
+            return;
+          }
+        }
+      }
+    }
+
     ctx.save();
     ctx.transform(...node.state.transform);
 
     switch (node.type) {
       case 'group':
-        this.renderGroup(ctx, node as CanvasGroupShape, effectiveOpacity);
+        this.renderGroup(
+          ctx,
+          node as CanvasGroupShape,
+          effectiveOpacity,
+          screenMatrix,
+          viewportBounds,
+        );
         break;
       case 'path':
         this.renderPath(ctx, node as CanvasPathShape, effectiveOpacity);
@@ -280,6 +513,8 @@ export class CanvasRenderer implements Renderer {
     ctx: CanvasRenderingContext2D,
     group: CanvasGroupShape,
     effectiveOpacity: number,
+    screenMatrix: IMatrixArr,
+    viewportBounds: IBox | null,
   ): void {
     if (group.clipGeometry) {
       const fillRule =
@@ -307,7 +542,7 @@ export class CanvasRenderer implements Renderer {
           layerCtx.setTransform(currentTransform);
         }
         for (const child of group.children) {
-          this.renderNode(layerCtx, child, 1);
+          this.renderNode(layerCtx, child, 1, screenMatrix, viewportBounds);
         }
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -330,7 +565,13 @@ export class CanvasRenderer implements Renderer {
     }
 
     for (const child of group.children) {
-      this.renderNode(ctx, child, effectiveOpacity);
+      this.renderNode(
+        ctx,
+        child,
+        effectiveOpacity,
+        screenMatrix,
+        viewportBounds,
+      );
     }
   }
 

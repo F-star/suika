@@ -15,6 +15,7 @@ export * from './shapes';
 
 export interface CanvasRenderBackendOptions {
   createCanvas?: CanvasFactory;
+  enableContentCache?: boolean;
 }
 
 export class CanvasRenderBackend implements RenderBackend {
@@ -26,6 +27,7 @@ export class CanvasRenderBackend implements RenderBackend {
     const rendererOpts: CanvasRendererOptions = {
       ...options,
       createCanvas: this.options?.createCanvas,
+      enableContentCache: this.options?.enableContentCache,
     };
     return new CanvasRenderer(rendererOpts);
   }

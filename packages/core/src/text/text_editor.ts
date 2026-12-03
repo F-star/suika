@@ -504,14 +504,13 @@ export class TextEditor {
     this._active = false;
   }
 
-  drawRange(drawInfo: IDrawInfo) {
-    if (!this.isActive()) return;
+  getRangeRenderData() {
+    if (!this.isActive() || !this.textGraphics) {
+      return null;
+    }
 
     const textGraphics = this.textGraphics;
-    if (!textGraphics) return;
-
     const editor = this.editor;
-
     const canvasOffsetX = editor.setting.get('offsetX');
     const canvasOffsetY = editor.setting.get('offsetY');
     const zoom = editor.viewportManager.getZoom();
@@ -521,7 +520,6 @@ export class TextEditor {
     const { rects, matrix } =
       this.selectionManager.getCursorLinePos(textGraphics);
 
-    // the top position of the left vertical line of the first glyph
     const firstGlyphBottom = matrix.apply({
       x: rects[0].x,
       y: rects[0].y,
@@ -535,6 +533,16 @@ export class TextEditor {
     } as const;
     Object.assign(this.inputDom.style, styles);
 
-    this.selectionManager.draw(drawInfo, rects, matrix);
+    return {
+      rects,
+      matrix,
+      isCollapsed: this.selectionManager.isCollapsed(),
+    };
+  }
+
+  drawRange(drawInfo: IDrawInfo) {
+    const data = this.getRangeRenderData();
+    if (!data) return;
+    this.selectionManager.draw(drawInfo, data.rects, data.matrix);
   }
 }

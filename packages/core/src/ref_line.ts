@@ -345,6 +345,16 @@ export class RefLine {
     return { x: offsetX ?? 0, y: offsetY ?? 0 };
   }
 
+  getRefLines(): {
+    vLines: ReadonlyArray<IVerticalLine>;
+    hLines: ReadonlyArray<IHorizontalLine>;
+  } {
+    return {
+      vLines: this.toDrawVLines,
+      hLines: this.toDrawHLines,
+    };
+  }
+
   drawRefLine(ctx: CanvasRenderingContext2D) {
     ctx.save();
 

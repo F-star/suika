@@ -25,6 +25,7 @@ import {
   type IRGBA,
   PaintType,
   type PathShape,
+  RenderDirty,
   type Renderer,
   type TextLabelShape,
 } from '@suika/render';
@@ -32,6 +33,7 @@ import {
 import { HALF_PI } from '../constant';
 import { type SuikaEditor } from '../editor';
 import { isFrameGraphics, type SuikaGraphics } from '../graphics';
+import { type RenderView } from '../render/render_view';
 import { mergeIntervals } from '../utils';
 
 const parseCssColorToRgba = (color: string): IRGBA => {
@@ -124,7 +126,12 @@ export class GuideManager {
   private readonly pathEditorOutlineShape: PathShape;
   private readonly frameLabelGroup: GroupShape;
   private readonly frameLabels: TextLabelShape[] = [];
+  private readonly handleGroup: GroupShape;
+  private mountedHandles = new Set<SuikaGraphics>();
+  private readonly textSelectionShape: PathShape;
+  private readonly textCursorShape: PathShape;
   private readonly selectionRectShape: PathShape;
+  private readonly refLineShape: PathShape;
 
   private readonly rulerGroup: GroupShape;
   private readonly rulerBgShape: PathShape;
@@ -148,7 +155,11 @@ export class GuideManager {
     this.sizeIndicatorLabel = renderer.createTextLabel();
     this.pathEditorOutlineShape = renderer.createPath();
     this.frameLabelGroup = renderer.createGroup();
+    this.handleGroup = renderer.createGroup();
+    this.textSelectionShape = renderer.createPath();
+    this.textCursorShape = renderer.createPath();
     this.selectionRectShape = renderer.createPath();
+    this.refLineShape = renderer.createPath();
 
     this.rulerGroup = renderer.createGroup();
     this.rulerBgShape = renderer.createPath();
@@ -172,7 +183,11 @@ export class GuideManager {
     root.insert(this.sizeIndicatorLabel);
     root.insert(this.pathEditorOutlineShape);
     root.insert(this.frameLabelGroup);
+    root.insert(this.handleGroup);
+    root.insert(this.textSelectionShape);
+    root.insert(this.textCursorShape);
     root.insert(this.selectionRectShape);
+    root.insert(this.refLineShape);
     root.insert(this.rulerGroup);
   }
 
@@ -180,7 +195,7 @@ export class GuideManager {
     return this.versionSeq++;
   }
 
-  sync(): void {
+  sync(view?: RenderView): void {
     if (this.destroyed) {
       return;
     }
@@ -190,7 +205,10 @@ export class GuideManager {
     this.syncSelectedOutlinesAndBox();
     this.syncPathEditorOutline();
     this.syncFrameLabels();
+    this.syncControlHandles(view);
+    this.syncTextRange();
     this.syncSelectionRect();
+    this.syncRefLines();
     this.syncRuler();
   }
 
@@ -816,11 +834,203 @@ export class GuideManager {
     );
   }
 
+  private syncControlHandles(view?: RenderView): void {
+    const activeView = view ?? this.editor.renderView;
+    if (!activeView) {
+      return;
+    }
+
+    const activeGraphics = new Set<SuikaGraphics>();
+    if (this.editor.sceneGraph.showBoxAndHandleWhenSelected) {
+      const selectedBox = this.editor.selectedBox.getBox();
+      const visibleHandles =
+        this.editor.controlHandleManager.prepareHandlesForRender(selectedBox);
+      for (const handle of visibleHandles) {
+        const g = handle.graphics;
+        activeGraphics.add(g);
+        const shape = g.mount(activeView, this.handleGroup);
+        this.handleGroup.insert(shape);
+        g.syncShape(activeView.id, RenderDirty.All & ~RenderDirty.Structure);
+      }
+    }
+
+    for (const prev of this.mountedHandles) {
+      if (!activeGraphics.has(prev)) {
+        prev.unmount(activeView.id);
+      }
+    }
+    this.mountedHandles = activeGraphics;
+  }
+
+  private syncTextRange(): void {
+    const data = this.editor.textEditor.getRangeRenderData();
+    if (!data || data.rects.length === 0) {
+      this.textSelectionShape.setState({ visible: false });
+      this.textCursorShape.setState({ visible: false });
+      return;
+    }
+
+    const setting = this.editor.setting;
+    const matrix = data.matrix.getArray();
+
+    if (data.isCollapsed) {
+      const r = data.rects[0];
+      const p1 = applyMatrix(matrix, { x: r.x, y: r.y });
+      const p2 = applyMatrix(matrix, { x: r.x, y: r.y + r.height });
+      this.textSelectionShape.setState({ visible: false });
+      this.textCursorShape.setState({ visible: true });
+      this.textCursorShape.setGeometry(
+        createPathGeometry({
+          id: 'guide-text-cursor',
+          version: this.nextVersion(),
+          commands: [
+            { type: 'M', points: [p1] },
+            { type: 'L', points: [p2] },
+          ],
+        }),
+      );
+      this.textCursorShape.setPaints(
+        createPaintStack({
+          stroke: [
+            {
+              type: PaintType.Solid,
+              attrs: parseCssColorToRgba(
+                setting.get('textEditorCursorLineStroke'),
+              ),
+            },
+          ],
+          strokeWidth: setting.get('textEditorCursorSize'),
+        }),
+      );
+      return;
+    }
+
+    const cmds: IPathCommand[] = [];
+    for (const r of data.rects) {
+      const p1 = applyMatrix(matrix, { x: r.x, y: r.y });
+      const p2 = applyMatrix(matrix, { x: r.x + r.width, y: r.y });
+      const p3 = applyMatrix(matrix, { x: r.x + r.width, y: r.y + r.height });
+      const p4 = applyMatrix(matrix, { x: r.x, y: r.y + r.height });
+      cmds.push(
+        { type: 'M', points: [p1] },
+        { type: 'L', points: [p2] },
+        { type: 'L', points: [p3] },
+        { type: 'L', points: [p4] },
+        { type: 'Z', points: [] },
+      );
+    }
+
+    this.textCursorShape.setState({ visible: false });
+    this.textSelectionShape.setState({ visible: true });
+    this.textSelectionShape.setGeometry(
+      createPathGeometry({
+        id: 'guide-text-selection',
+        version: this.nextVersion(),
+        commands: cmds,
+      }),
+    );
+    this.textSelectionShape.setPaints(
+      createPaintStack({
+        fill: [
+          {
+            type: PaintType.Solid,
+            attrs: parseCssColorToRgba(setting.get('textEditorSelectionFill')),
+          },
+        ],
+      }),
+    );
+  }
+
+  private syncRefLines(): void {
+    const { vLines, hLines } = this.editor.refLine.getRefLines();
+    if (vLines.length === 0 && hLines.length === 0) {
+      this.refLineShape.setState({ visible: false });
+      return;
+    }
+
+    const setting = this.editor.setting;
+    const pointSize = setting.get('refLinePointSize');
+    const commands: IPathCommand[] = [];
+    const pointsSet = new Set<string>();
+
+    const addCross = (x: number, y: number) => {
+      const key = `${x},${y}`;
+      if (pointsSet.has(key)) return;
+      pointsSet.add(key);
+      commands.push(
+        { type: 'M', points: [{ x: x - pointSize, y: y - pointSize }] },
+        { type: 'L', points: [{ x: x + pointSize, y: y + pointSize }] },
+        { type: 'M', points: [{ x: x + pointSize, y: y - pointSize }] },
+        { type: 'L', points: [{ x: x - pointSize, y: y + pointSize }] },
+      );
+    };
+
+    for (const vLine of vLines) {
+      let minY = Infinity;
+      let maxY = -Infinity;
+      const { x } = this.editor.toViewportPt({ x: vLine.x, y: 0 });
+      for (const yScene of vLine.ys) {
+        const { y } = this.editor.toViewportPt({ x: 0, y: yScene });
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+        addCross(x, y);
+      }
+      if (Number.isFinite(minY)) {
+        commands.push(
+          { type: 'M', points: [{ x, y: minY }] },
+          { type: 'L', points: [{ x, y: maxY }] },
+        );
+      }
+    }
+
+    for (const hLine of hLines) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      const { y } = this.editor.toViewportPt({ x: 0, y: hLine.y });
+      for (const xScene of hLine.xs) {
+        const { x } = this.editor.toViewportPt({ x: xScene, y: 0 });
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        addCross(x, y);
+      }
+      if (Number.isFinite(minX)) {
+        commands.push(
+          { type: 'M', points: [{ x: minX, y }] },
+          { type: 'L', points: [{ x: maxX, y }] },
+        );
+      }
+    }
+
+    this.refLineShape.setState({ visible: commands.length > 0 });
+    this.refLineShape.setGeometry(
+      createPathGeometry({
+        id: 'guide-ref-lines',
+        version: this.nextVersion(),
+        commands,
+      }),
+    );
+    this.refLineShape.setPaints(
+      createPaintStack({
+        stroke: [
+          {
+            type: PaintType.Solid,
+            attrs: parseCssColorToRgba(setting.get('refLineStroke')),
+          },
+        ],
+        strokeWidth: setting.get('refLineStrokeWidth'),
+      }),
+    );
+  }
+
   destroy(): void {
     if (this.destroyed) {
       return;
     }
     this.destroyed = true;
+    for (const handleGraphics of this.mountedHandles) {
+      handleGraphics.unmount(this.renderer.id);
+    }
+    this.mountedHandles.clear();
     for (const label of this.frameLabels) {
       label.destroy();
     }
@@ -837,7 +1047,11 @@ export class GuideManager {
     this.sizeIndicatorLabel.destroy();
     this.pathEditorOutlineShape.destroy();
     this.frameLabelGroup.destroy();
+    this.handleGroup.destroy();
+    this.textSelectionShape.destroy();
+    this.textCursorShape.destroy();
     this.selectionRectShape.destroy();
+    this.refLineShape.destroy();
     this.rulerBgShape.destroy();
     this.rulerSelectedAreaShape.destroy();
     this.rulerTicksShape.destroy();

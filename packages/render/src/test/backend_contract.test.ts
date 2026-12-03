@@ -489,4 +489,79 @@ describe('Backend-specific contract guarantees', () => {
     expect(quadBounds.minY).toBeCloseTo(0);
     expect(quadBounds.maxY).toBeCloseTo(50);
   });
+
+  test('CanvasRenderer culls offscreen nodes and hits content layer cache on guide-only updates (1,000 shapes)', async () => {
+    const backend = new CanvasRenderBackend({
+      createCanvas: createHeadlessCanvasFactory(),
+      enableContentCache: true,
+    });
+    const renderer = (await backend.createRenderer({
+      onInvalidate: () => {},
+    })) as CanvasRenderer;
+    renderer.resize(800, 600, 1);
+    renderer.setViewport({
+      viewMatrix: [1, 0, 0, 1, 0, 0],
+      zoom: 1,
+      backgroundColor: '#ffffff',
+      imageSmoothing: true,
+    });
+
+    const paint = createPaintStack({
+      fill: [{ type: PaintType.Solid, attrs: { r: 66, g: 133, b: 244, a: 1 } }],
+    });
+
+    // 1,000 rects laid out on a 100x10 grid spanning 10,000px x 1,000px
+    const shapes = [];
+    for (let i = 0; i < 1000; i++) {
+      const col = i % 100;
+      const row = Math.floor(i / 100);
+      const shape = renderer.createPath();
+      shape.setGeometry(
+        createRectGeometry({
+          id: `perf-rect-${i}`,
+          version: 1,
+          width: 60,
+          height: 60,
+        }),
+      );
+      shape.setPaints(paint);
+      shape.setState({ transform: [1, 0, 0, 1, col * 100, row * 100] });
+      renderer.contentRoot.insert(shape);
+      shapes.push(shape);
+    }
+
+    // First frame renders content and culls offscreen nodes
+    renderer.commitFrame();
+    expect(renderer.contentDraws).toBe(1);
+    expect(renderer.contentCacheHits).toBe(0);
+    expect(renderer.lastFrameCulled).toBeGreaterThan(900);
+
+    // 20 guide-only updates (hover/selection box) must hit content cache every time
+    const hoverBox = renderer.createPath();
+    renderer.guideRoot.insert(hoverBox);
+    for (let step = 0; step < 20; step++) {
+      hoverBox.setGeometry(
+        createRectGeometry({
+          id: 'guide-hover',
+          version: step + 1,
+          x: step * 10,
+          y: step * 5,
+          width: 60,
+          height: 60,
+        }),
+      );
+      renderer.commitFrame();
+    }
+    expect(renderer.contentDraws).toBe(1);
+    expect(renderer.contentCacheHits).toBe(20);
+
+    // Dragging one content shape invalidates content cache once without rebuilding geometries
+    const cacheSizeBefore = renderer.geometryCacheSize;
+    shapes[0].setState({ transform: [1, 0, 0, 1, 25, 25] });
+    renderer.commitFrame();
+    expect(renderer.contentDraws).toBe(2);
+    expect(renderer.geometryCacheSize).toBe(cacheSizeBefore);
+
+    renderer.destroy();
+  });
 });

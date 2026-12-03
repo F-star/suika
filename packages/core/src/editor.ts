@@ -127,13 +127,10 @@ export class SuikaEditor {
       this.guideManager = new GuideManager(this, options.renderer);
       this.renderView = new RenderView(options.renderer, {
         hooks: {
-          onBeforeCommit: () => {
-            this.guideManager?.sync();
+          onBeforeCommit: (view) => {
+            this.guideManager?.sync(view);
           },
           onAfterCommit: () => {
-            if (this.ctx) {
-              this.sceneGraph.renderLegacyInteractiveGuides();
-            }
             this.sceneGraph.emitRender();
           },
         },

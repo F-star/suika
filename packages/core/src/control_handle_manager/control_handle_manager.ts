@@ -211,11 +211,11 @@ export class ControlHandleManager {
     return true;
   }
 
-  draw(rect: ITransformRect | null) {
+  prepareHandlesForRender(rect: ITransformRect | null): ControlHandle[] {
     this.selectedBoxRect = rect;
     if (rect) {
       if (!this.checkEnableRender(rect)) {
-        return;
+        return [];
       }
       this.updateTransformHandles(rect);
     }
@@ -227,13 +227,11 @@ export class ControlHandleManager {
       handles.push(...this.customHandles);
     }
 
-    const ctx = this.editor.ctx;
     const rotate = rect ? getTransformAngle(rect.transform) : 0;
+    const visibleHandles: ControlHandle[] = [];
     handles.forEach((handle) => {
       const graphics = handle.graphics;
-      if (graphics.type === GraphicsType.Path) {
-        // TODO:
-      } else {
+      if (graphics.type !== GraphicsType.Path) {
         const { x, y } = this.editor.toViewportPt({
           x: handle.cx,
           y: handle.cy,
@@ -255,12 +253,19 @@ export class ControlHandleManager {
       if (handle.rotation !== undefined) {
         graphics.setRotate(handle.rotation);
       }
-
-      if (!graphics.isVisible()) {
-        return;
+      if (graphics.isVisible()) {
+        visibleHandles.push(handle);
       }
+    });
+    return visibleHandles;
+  }
+
+  draw(rect: ITransformRect | null) {
+    const visibleHandles = this.prepareHandlesForRender(rect);
+    const ctx = this.editor.ctx;
+    visibleHandles.forEach((handle) => {
       ctx.save();
-      graphics.draw({ ctx });
+      handle.graphics.draw({ ctx });
       ctx.restore();
     });
   }

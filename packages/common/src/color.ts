@@ -79,14 +79,29 @@ export const parseHexToRGB = (hex: string): IRGB | null => {
  * e.g. #FF0000FF -> { r: 255, g: 0, b: 0, a: 1 }
  */
 export const parseHexToRGBA = (hex: string): IRGBA | null => {
-  hex = normalizeHex(hex);
-  if (!hex) {
+  const cleaned = hex.trim().replace(/^#/, '').toUpperCase();
+  if (/^[0-9A-F]{8}$/.test(cleaned)) {
+    return {
+      r: parseInt(cleaned.slice(0, 2), 16),
+      g: parseInt(cleaned.slice(2, 4), 16),
+      b: parseInt(cleaned.slice(4, 6), 16),
+      a: parseInt(cleaned.slice(6, 8), 16) / 255,
+    };
+  }
+  if (/^[0-9A-F]{4}$/.test(cleaned)) {
+    return {
+      r: parseInt(cleaned[0] + cleaned[0], 16),
+      g: parseInt(cleaned[1] + cleaned[1], 16),
+      b: parseInt(cleaned[2] + cleaned[2], 16),
+      a: parseInt(cleaned[3] + cleaned[3], 16) / 255,
+    };
+  }
+  const normalized = normalizeHex(hex);
+  if (!normalized) {
     return null;
   }
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  const aStr = hex.slice(6, 8);
-  const a = aStr ? parseInt(aStr, 16) / 255 : 1;
-  return { r, g, b, a };
+  const r = parseInt(normalized.slice(0, 2), 16);
+  const g = parseInt(normalized.slice(2, 4), 16);
+  const b = parseInt(normalized.slice(4, 6), 16);
+  return { r, g, b, a: 1 };
 };
