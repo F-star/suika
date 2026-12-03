@@ -18,7 +18,7 @@ export interface Renderer {
   readonly capabilities: RendererCapabilities;
 
   readonly contentRoot: GroupShape;
-  readonly overlayRoot: GroupShape;
+  readonly guideRoot: GroupShape;
 
   createGroup(): GroupShape;
   createPath(): PathShape;

@@ -133,7 +133,7 @@ describe.each(backendCases)(
     test('declares capabilities and creates all 4 shape types', () => {
       expect(renderer.capabilities.backend).toBe(name);
       expect(renderer.contentRoot.type).toBe('group');
-      expect(renderer.overlayRoot.type).toBe('group');
+      expect(renderer.guideRoot.type).toBe('group');
 
       const group = renderer.createGroup();
       const path = renderer.createPath();
@@ -269,7 +269,7 @@ describe.each(backendCases)(
         color: { r: 100, g: 100, b: 100, a: 1 },
         charset: 'unicode',
       });
-      renderer.overlayRoot.insert(label);
+      renderer.guideRoot.insert(label);
 
       expect(() => renderer.commitFrame()).not.toThrow();
     });

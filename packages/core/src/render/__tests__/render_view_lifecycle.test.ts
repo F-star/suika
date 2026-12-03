@@ -1,5 +1,10 @@
 import { PaintType, type Renderer } from '@suika/render';
 import {
+  type CanvasFactory,
+  type CanvasLike,
+  CanvasRenderBackend,
+} from '@suika/render-canvas';
+import {
   type HeadlessPixiGraphics,
   HeadlessPixiRuntime,
   type PixiGroupShape,
@@ -19,6 +24,7 @@ import {
   SuikaStar,
 } from '../../graphics';
 import { GlyphGeometryCache } from '../../graphics/text/glyph_cache';
+import { exportPageImageWithBackend } from '../offscreen_export';
 import { RenderView, type RenderViewScheduleAdapter } from '../render_view';
 
 const createManualScheduler = () => {
@@ -451,5 +457,82 @@ describe('RenderView & SuikaGraphics Shape lifecycle', () => {
     expect(g1).toBe(g2);
     expect(cache.size).toBe(1);
     expect(g1.commands[0].points[0]).toEqual({ x: 2, y: -10 });
+  });
+
+  test('exportPageImageWithBackend renders offscreen without disturbing active editor view', async () => {
+    const { doc, page1 } = createDocAndPage();
+    const rect = new SuikaRect(
+      {
+        id: 'export-rect',
+        objectName: 'Export Rect',
+        width: 120,
+        height: 80,
+        fill: [
+          { type: PaintType.Solid, attrs: { r: 30, g: 144, b: 255, a: 1 } },
+        ],
+      },
+      { doc },
+    );
+    doc.addGraphics(rect);
+    page1.insertChild(rect);
+
+    view.mountPage(page1);
+    scheduler.tick();
+    const editorShapeBefore = rect.getShapeInView(view.id);
+
+    const mockCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      imageSmoothingEnabled: true,
+      save: () => {},
+      restore: () => {},
+      setTransform: () => {},
+      getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+      transform: () => {},
+      translate: () => {},
+      clearRect: () => {},
+      fillRect: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      rect: () => {},
+      roundRect: () => {},
+      ellipse: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      bezierCurveTo: () => {},
+      quadraticCurveTo: () => {},
+      arcTo: () => {},
+      fill: () => {},
+      stroke: () => {},
+      clip: () => {},
+      setLineDash: () => {},
+      drawImage: () => {},
+      fillText: () => {},
+      measureText: () => ({ width: 0 }),
+    } as unknown as CanvasRenderingContext2D;
+
+    const createCanvas: CanvasFactory = (): CanvasLike => ({
+      width: 0,
+      height: 0,
+      style: {},
+      getContext: () => mockCtx,
+      toBlob: (cb, type) => {
+        cb(new Blob(['mock-png'], { type: type ?? 'image/png' }));
+      },
+    });
+
+    const exportBackend = new CanvasRenderBackend({ createCanvas });
+    const blob = await exportPageImageWithBackend(page1, exportBackend, {
+      dpr: 2,
+      padding: 10,
+    });
+
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob.type).toBe('image/png');
+    // Active editor view must remain intact and unaffected
+    expect(rect.isMountedInView(view.id)).toBe(true);
+    expect(rect.getShapeInView(view.id)).toBe(editorShapeBefore);
   });
 });

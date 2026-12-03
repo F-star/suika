@@ -1,4 +1,5 @@
 import { type SuikaEditor } from '../editor';
+import { exportPageImageWithBackend } from '../render/offscreen_export';
 import { toPNGBlob, toSVG } from '../to_svg';
 
 export const exportService = {
@@ -44,7 +45,11 @@ export const exportService = {
     }
 
     try {
-      const blob = await toPNGBlob(graphicsItems);
+      const blob =
+        editor.renderBackend &&
+        editor.renderView?.renderer.capabilities.exportImage === 'native'
+          ? await exportPageImageWithBackend(currentPage, editor.renderBackend)
+          : await toPNGBlob(graphicsItems);
       const suffix = currentPage.attrs.objectName;
       download(blob, `${suffix}.png`);
     } catch (error) {

@@ -39,13 +39,13 @@ export const importService = {
       );
     };
 
-    const canvas = editor.canvasElement;
-    canvas.addEventListener('dragover', onDragOver);
-    canvas.addEventListener('drop', onDrop);
+    const stageContainer = editor.containerElement;
+    stageContainer.addEventListener('dragover', onDragOver);
+    stageContainer.addEventListener('drop', onDrop);
 
     return () => {
-      canvas.removeEventListener('dragover', onDragOver);
-      canvas.removeEventListener('drop', onDrop);
+      stageContainer.removeEventListener('dragover', onDragOver);
+      stageContainer.removeEventListener('drop', onDrop);
     };
   },
 };

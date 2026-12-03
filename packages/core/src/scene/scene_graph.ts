@@ -93,16 +93,16 @@ export class SceneGraph {
       ctx.restore();
     }
 
-    this.renderOverlayOnly();
+    this.renderGuideOnly();
     this.emitRender();
   });
 
   /**
-   * Transitional helper that draws legacy overlays on top of the canvas
-   * after RenderView commits contentRoot. Will be removed in Phase 4 when
-   * overlays migrate to renderer.overlayRoot.
+   * Transitional helper that draws legacy guides on top of the canvas
+   * after RenderView commits contentRoot. Will be removed when all
+   * guides migrate to renderer.guideRoot.
    */
-  renderOverlayOnly() {
+  renderGuideOnly() {
     const { ctx, setting } = this.editor;
     const zoom = this.editor.viewportManager.getZoom();
     const selectedElements = this.editor.selectedElements;
@@ -222,6 +222,38 @@ export class SceneGraph {
     if (setting.get('enableRuler')) {
       this.editor.ruler.draw();
     }
+
+    ctx.restore();
+  }
+
+  /**
+   * Transitional helper for the remaining interactive guides not yet
+   * converted to guideRoot shapes (control handles, text cursor/range,
+   * snap ref-lines).
+   */
+  renderLegacyInteractiveGuides() {
+    const { ctx } = this.editor;
+    const zoom = this.editor.viewportManager.getZoom();
+    const dpr = getDevicePixelRatio();
+    const imgManager = this.editor.imgManager;
+    const smooth = zoom <= 1;
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(dpr, dpr);
+
+    const selectedTransformBox = this.editor.selectedBox.updateBbox();
+    if (this.showBoxAndHandleWhenSelected) {
+      this.editor.controlHandleManager.draw(selectedTransformBox);
+    }
+
+    this.editor.textEditor.drawRange({
+      ctx,
+      imgManager,
+      smooth,
+    });
+
+    this.editor.refLine.drawRefLine(ctx);
 
     ctx.restore();
   }

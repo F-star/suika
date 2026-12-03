@@ -92,24 +92,21 @@ export class CursorManger {
     // custom class cursor
     const clsPrefix = 'suika-cursor-';
 
-    const canvasElement = this.editor.canvasElement;
-    canvasElement.classList.forEach((className) => {
+    const stageElement = this.editor.containerElement;
+    stageElement.classList.forEach((className) => {
       if (className.startsWith(clsPrefix)) {
-        canvasElement.classList.remove(className);
+        stageElement.classList.remove(className);
       }
     });
-    this.editor.canvasElement.style.cursor = '';
+    stageElement.style.cursor = '';
 
     if (this.customClassCursor.has(cursor)) {
       const className = `${clsPrefix}${cursor}`;
-      this.editor.canvasElement.classList.add(className);
+      stageElement.classList.add(className);
     } else if (typeof cursor == 'string') {
-      this.editor.canvasElement.style.cursor = cursor;
+      stageElement.style.cursor = cursor;
     } else if (cursor.type === 'resize' || cursor.type === 'rotation') {
-      this.editor.canvasElement.style.cursor = getIconSvgDataUrl(
-        cursor.type,
-        cursor.degree,
-      );
+      stageElement.style.cursor = getIconSvgDataUrl(cursor.type, cursor.degree);
     }
   }
 }

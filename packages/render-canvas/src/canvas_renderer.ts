@@ -67,7 +67,7 @@ export class CanvasRenderer implements Renderer {
   readonly capabilities: RendererCapabilities = CANVAS_RENDERER_CAPABILITIES;
 
   readonly contentRoot: CanvasGroupShape;
-  readonly overlayRoot: CanvasGroupShape;
+  readonly guideRoot: CanvasGroupShape;
 
   private readonly canvas: CanvasLike;
   private readonly ctx: CanvasRenderingContext2D;
@@ -105,7 +105,7 @@ export class CanvasRenderer implements Renderer {
     this.surfacePool = new OffscreenSurfacePool(createCanvas);
 
     this.contentRoot = new CanvasGroupShape(this.id, this.pathCache);
-    this.overlayRoot = new CanvasGroupShape(this.id, this.pathCache);
+    this.guideRoot = new CanvasGroupShape(this.id, this.pathCache);
   }
 
   createGroup(): GroupShape {
@@ -169,10 +169,10 @@ export class CanvasRenderer implements Renderer {
     this.renderNode(ctx, this.contentRoot, 1);
     ctx.restore();
 
-    // 2. Render overlayRoot in logical screen space (dpr)
+    // 2. Render guideRoot in logical screen space (dpr)
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.renderNode(ctx, this.overlayRoot, 1);
+    this.renderNode(ctx, this.guideRoot, 1);
     ctx.restore();
   }
 
@@ -212,7 +212,7 @@ export class CanvasRenderer implements Renderer {
     }
     this.destroyed = true;
     this.contentRoot.destroy();
-    this.overlayRoot.destroy();
+    this.guideRoot.destroy();
     this.pathCache.clear();
     this.imageCache.destroy();
     this.surfacePool.clear();

@@ -141,12 +141,13 @@ export class HostEventManager {
       }
     };
 
-    editor.canvasElement.addEventListener('wheel', onWheel);
+    const stageContainer = editor.containerElement;
+    stageContainer.addEventListener('wheel', onWheel);
     window.addEventListener('wheel', preventDefaultScalePage, {
       passive: false,
     });
     this.unbindHandlers.push(() => {
-      editor.canvasElement.removeEventListener('wheel', onWheel);
+      stageContainer.removeEventListener('wheel', onWheel);
       window.removeEventListener('wheel', preventDefaultScalePage);
     });
   }
@@ -158,9 +159,10 @@ export class HostEventManager {
         this.eventEmitter.emit('contextmenu', { x: e.clientX, y: e.clientY });
       }
     };
-    this.editor.canvasElement.addEventListener('contextmenu', handler);
+    const stageContainer = this.editor.containerElement;
+    stageContainer.addEventListener('contextmenu', handler);
     this.unbindHandlers.push(() => {
-      this.editor.canvasElement.removeEventListener('contextmenu', handler);
+      stageContainer.removeEventListener('contextmenu', handler);
     });
   }
 

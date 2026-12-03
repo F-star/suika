@@ -54,7 +54,7 @@ export class SvgRenderer implements Renderer {
   readonly capabilities: RendererCapabilities = SVG_RENDERER_CAPABILITIES;
 
   readonly contentRoot: SvgGroupShape;
-  readonly overlayRoot: SvgGroupShape;
+  readonly guideRoot: SvgGroupShape;
 
   private readonly svgRoot: SvgNodeLike;
   private readonly defsNode: SvgNodeLike;
@@ -95,7 +95,7 @@ export class SvgRenderer implements Renderer {
       this.defsNode,
       this.clipCache,
     );
-    this.overlayRoot = new SvgGroupShape(
+    this.guideRoot = new SvgGroupShape(
       this.id,
       this.createEl,
       this.defsNode,
@@ -106,7 +106,7 @@ export class SvgRenderer implements Renderer {
     this.svgRoot.appendChild(this.defsNode);
     this.svgRoot.appendChild(this.bgRect);
     this.svgRoot.appendChild(this.contentCameraNode);
-    this.svgRoot.appendChild(this.overlayRoot.node);
+    this.svgRoot.appendChild(this.guideRoot.node);
 
     this.element = options.container
       ? (this.svgRoot as unknown as SVGElement)
@@ -170,7 +170,7 @@ export class SvgRenderer implements Renderer {
     );
 
     this.contentRoot.syncToDom(1);
-    this.overlayRoot.syncToDom(1);
+    this.guideRoot.syncToDom(1);
   }
 
   toSvgString(): string {
@@ -191,7 +191,7 @@ export class SvgRenderer implements Renderer {
     }
     this.destroyed = true;
     this.contentRoot.destroy();
-    this.overlayRoot.destroy();
+    this.guideRoot.destroy();
     this.clipCache.clear();
     if (this.container && this.element && this.element.parentNode) {
       this.element.parentNode.removeChild(this.element);

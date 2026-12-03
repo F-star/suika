@@ -60,7 +60,7 @@ export class MouseEventManager {
   private maxDragDistance = 0;
 
   private onPointerdown = (event: PointerEvent) => {
-    if (event.target !== this.editor.canvasElement) {
+    if (!this.editor.isEventInsideStage(event.target)) {
       return;
     }
     this.updateIsWheelBtnPressing(event);
@@ -82,7 +82,7 @@ export class MouseEventManager {
   };
 
   private onPointerMove = (event: PointerEvent) => {
-    const isInsideCanvas = event.target === this.editor.canvasElement;
+    const isInsideCanvas = this.editor.isEventInsideStage(event.target);
     if (isInsideCanvas || this.isPressing) {
       const cursorPos = this.editor.getSceneCursorXY(event);
       this.setCursorPos(cursorPos);
@@ -124,7 +124,7 @@ export class MouseEventManager {
     this.updateIsWheelBtnPressing(event);
     this.isPressing = false;
     this.maxDragDistance = 0;
-    const isInsideCanvas = event.target === this.editor.canvasElement;
+    const isInsideCanvas = this.editor.isEventInsideStage(event.target);
 
     if (isInsideCanvas || this.isPressing) {
       this.eventEmitter.emit('end', {

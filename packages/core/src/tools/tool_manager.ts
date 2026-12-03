@@ -196,7 +196,7 @@ export class ToolManager {
           this.currentTool.onDrag(e);
         }
       } else {
-        const isOutsideCanvas = this.editor.canvasElement !== e.target;
+        const isOutsideCanvas = !this.editor.isEventInsideStage(e.target);
         this.currentTool.onMoveExcludeDrag(e, isOutsideCanvas);
       }
     };
@@ -237,8 +237,14 @@ export class ToolManager {
     const handleCanvasDragActiveChange = (active: boolean) => {
       this.currentTool?.onCanvasDragActiveChange?.(active);
     };
-    const canvas = this.editor.canvasElement;
-    canvas.addEventListener('pointerdown', handleDown);
+    const stageContainer = this.editor.containerElement;
+    const guardedHandleDown = (e: PointerEvent) => {
+      if (!this.editor.isEventInsideStage(e.target)) {
+        return;
+      }
+      handleDown(e);
+    };
+    stageContainer.addEventListener('pointerdown', guardedHandleDown);
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);
     this.editor.commandManager.on('change', handleCommandChange);
@@ -249,7 +255,7 @@ export class ToolManager {
     this.editor.canvasDragger.on('activeChange', handleCanvasDragActiveChange);
 
     return () => {
-      canvas.removeEventListener('pointerdown', handleDown);
+      stageContainer.removeEventListener('pointerdown', guardedHandleDown);
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
       this.editor.commandManager.off('change', handleCommandChange);

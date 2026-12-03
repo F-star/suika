@@ -194,7 +194,7 @@ export class RenderView {
       }
     }
 
-    // 3. Overlay / auxiliary sync hook
+    // 3. Guide / auxiliary sync hook
     this.hooks.onBeforeCommit?.(this);
 
     // 4. Backend commit

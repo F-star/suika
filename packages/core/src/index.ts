@@ -2,6 +2,7 @@ export * from './commands';
 export * from './editor';
 export * from './font_manager';
 export * from './graphics';
+export * from './guide';
 export * from './paint';
 export * from './path_tool';
 export * from './render';

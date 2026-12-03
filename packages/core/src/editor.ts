@@ -9,6 +9,7 @@ import { ControlHandleManager } from './control_handle_manager';
 import { CursorManger, type ICursor } from './cursor_manager';
 import { type GraphicsAttrs, SuikaCanvas } from './graphics';
 import { SuikaDocument } from './graphics/document';
+import { GuideManager } from './guide/guide_manager';
 import { HostEventManager, MouseEventManager } from './host_event_manager';
 import { ImgManager } from './Img_manager';
 import { KeyBindingManager } from './key_binding_manager';
@@ -39,6 +40,8 @@ interface IEditorOptions {
   pathTool: PathTool;
   /** Optional pre-created Renderer (used by SuikaEditor.create) */
   renderer?: Renderer;
+  /** Optional backend factory retained for offscreen export views */
+  renderBackend?: RenderBackend;
 }
 
 export interface IEditorCreateOptions extends Omit<IEditorOptions, 'renderer'> {
@@ -56,6 +59,8 @@ export class SuikaEditor {
   canvasElement: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   renderView?: RenderView;
+  renderBackend?: RenderBackend;
+  guideManager?: GuideManager;
 
   appVersion = 'suika-editor_0.0.3';
   paperId: string;
@@ -116,13 +121,18 @@ export class SuikaEditor {
   constructor(options: IEditorOptions) {
     this.pathTool = options.pathTool;
     this.containerElement = options.containerElement;
+    this.renderBackend = options.renderBackend;
 
     if (options.renderer) {
+      this.guideManager = new GuideManager(this, options.renderer);
       this.renderView = new RenderView(options.renderer, {
         hooks: {
+          onBeforeCommit: () => {
+            this.guideManager?.sync();
+          },
           onAfterCommit: () => {
             if (this.ctx) {
-              this.sceneGraph.renderOverlayOnly();
+              this.sceneGraph.renderLegacyInteractiveGuides();
             }
             this.sceneGraph.emitRender();
           },
@@ -324,8 +334,31 @@ export class SuikaEditor {
     });
   }
 
+  getStageElement(): HTMLElement | SVGElement {
+    return this.renderView?.renderer.element ?? this.canvasElement;
+  }
+
+  /**
+   * Returns true if the DOM event target belongs to the active rendering surface
+   * (supports single <canvas>, Pixi canvas, and multi-node <svg> subtrees).
+   */
+  isEventInsideStage(target: EventTarget | null): boolean {
+    if (!target) {
+      return false;
+    }
+    const stageEl = this.getStageElement();
+    if (target === stageEl) {
+      return true;
+    }
+    if (typeof Node !== 'undefined' && target instanceof Node) {
+      return stageEl.contains(target);
+    }
+    return false;
+  }
+
   destroy() {
     this.unbindCurrentDocEvents?.();
+    this.guideManager?.destroy();
     if (this.renderView) {
       this.renderView.destroy();
     } else if (this.canvasElement.parentNode === this.containerElement) {

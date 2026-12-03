@@ -53,7 +53,7 @@ export class PixiRenderer implements Renderer {
   readonly capabilities: RendererCapabilities = PIXI_RENDERER_CAPABILITIES;
 
   readonly contentRoot: PixiGroupShape;
-  readonly overlayRoot: PixiGroupShape;
+  readonly guideRoot: PixiGroupShape;
 
   private readonly contentCamera: PixiContainerLike;
   private viewport: RenderViewport = createDefaultViewport();
@@ -74,11 +74,11 @@ export class PixiRenderer implements Renderer {
     this.contentCamera = runtime.createContainer();
     this.contentCamera.isRenderGroup = true;
     this.contentRoot = new PixiGroupShape(this.id, runtime);
-    this.overlayRoot = new PixiGroupShape(this.id, runtime);
+    this.guideRoot = new PixiGroupShape(this.id, runtime);
 
     this.contentCamera.addChild(this.contentRoot.node);
     this.app.stage.addChild(this.contentCamera);
-    this.app.stage.addChild(this.overlayRoot.node);
+    this.app.stage.addChild(this.guideRoot.node);
   }
 
   static async create(options: PixiRendererOptions): Promise<PixiRenderer> {
@@ -123,7 +123,7 @@ export class PixiRenderer implements Renderer {
     this.contentCamera.setFromMatrix(this.viewport.viewMatrix);
 
     this.contentRoot.sync();
-    this.overlayRoot.sync();
+    this.guideRoot.sync();
     this.app.render();
   }
 
@@ -133,7 +133,7 @@ export class PixiRenderer implements Renderer {
     }
     this.destroyed = true;
     this.contentRoot.destroy();
-    this.overlayRoot.destroy();
+    this.guideRoot.destroy();
     this.contentCamera.destroy();
     this.app.destroy();
     if (this.container && this.element && this.element.parentNode) {

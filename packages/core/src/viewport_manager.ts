@@ -19,6 +19,7 @@ interface Events {
 
 export class ViewportManager {
   private viewMatrix = new Matrix();
+  private pageSize: ISize = { width: 0, height: 0 };
   private eventEmitter = new EventEmitter<Events>();
 
   constructor(private editor: SuikaEditor) {}
@@ -194,13 +195,17 @@ export class ViewportManager {
   }
 
   getPageSize() {
+    if (this.pageSize.width > 0 || this.pageSize.height > 0) {
+      return { ...this.pageSize };
+    }
     return {
-      width: parseFloat(this.editor.canvasElement.style.width),
-      height: parseFloat(this.editor.canvasElement.style.height),
+      width: parseFloat(this.editor.canvasElement.style.width) || 0,
+      height: parseFloat(this.editor.canvasElement.style.height) || 0,
     };
   }
 
   setViewportSize({ width, height }: ISize) {
+    this.pageSize = { width, height };
     const dpr = getDevicePixelRatio();
 
     if (this.editor.renderView) {
