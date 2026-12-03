@@ -6,12 +6,20 @@ import {
   type IPoint,
   Matrix,
 } from '@suika/geo';
+import {
+  createPaintStack,
+  createPathGeometry,
+  type PathShape,
+  RenderDirty,
+} from '@suika/render';
 
 import { PaintType } from '../paint';
+import { type RenderView } from '../render/render_view';
 import { GraphicsType, type Optional } from '../type';
 import {
   type GraphicsAttrs,
   type IGraphicsOpts,
+  type IShapeViewRecord,
   SuikaGraphics,
 } from './graphics';
 import { type IDrawInfo } from './type';
@@ -153,5 +161,39 @@ export class SuikaLine extends SuikaGraphics<LineAttrs> {
         },
       ],
     ];
+  }
+
+  protected override createShapeRecord(view: RenderView): IShapeViewRecord {
+    return {
+      view,
+      root: view.renderer.createPath(),
+    };
+  }
+
+  protected override syncShapeContent(
+    record: IShapeViewRecord,
+    dirty: RenderDirty,
+  ): void {
+    const pathShape = record.root as PathShape;
+    if ((dirty & RenderDirty.Geometry) !== 0) {
+      pathShape.setGeometry(
+        createPathGeometry({
+          id: this.attrs.id,
+          version: this.geometryVersion,
+          commands: [
+            { type: 'M', points: [{ x: 0, y: 0 }] },
+            { type: 'L', points: [{ x: this.attrs.width, y: 0 }] },
+          ],
+        }),
+      );
+    }
+    if ((dirty & RenderDirty.Paint) !== 0) {
+      pathShape.setPaints(
+        createPaintStack({
+          stroke: this.attrs.stroke,
+          strokeWidth: this.getStrokeWidth(),
+        }),
+      );
+    }
   }
 }

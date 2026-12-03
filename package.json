@@ -9,8 +9,8 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "run-p common:dev icons:dev components:dev geo:dev core:dev app:dev",
-    "dev-m": "run-p common:dev icons:dev components:dev geo:dev core:dev app-m:dev",
+    "dev": "run-p common:dev icons:dev components:dev geo:dev render:dev core:dev app:dev",
+    "dev-m": "run-p common:dev icons:dev components:dev geo:dev render:dev core:dev app-m:dev",
     "build": "pnpm -r --filter !@suika/backend --filter !@suika/workbench exec pnpm run build",
     "app:dev": "pnpm --filter @suika/suika dev",
     "app-m:dev": "pnpm --filter @suika/suika-multiplayer dev",
@@ -19,6 +19,10 @@
     "components:build": "pnpm --filter @suika/components build",
     "common:dev": "pnpm -F @suika/common dev",
     "geo:dev": "pnpm -F @suika/geo dev",
+    "render:dev": "pnpm -F @suika/render dev",
+    "render-canvas:dev": "pnpm -F @suika/render-canvas dev",
+    "render-svg:dev": "pnpm -F @suika/render-svg dev",
+    "render-pixi:dev": "pnpm -F @suika/render-pixi dev",
     "core:dev": "pnpm -F @suika/core dev",
     "icons:dev": "pnpm -F @suika/icons dev",
     "components:dev": "pnpm -F @suika/components dev",

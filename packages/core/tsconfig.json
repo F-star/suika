@@ -21,8 +21,10 @@
     "noImplicitOverride": true,
     "paths": {
       "@suika/common": ["../common/src"],
-      "@suika/geo": ["../geo/src"]
+      "@suika/geo": ["../geo/src"],
+      "@suika/render": ["../render/src"]
     }
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/__tests__"]
 }

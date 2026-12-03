@@ -4,6 +4,7 @@ export * from './font_manager';
 export * from './graphics';
 export * from './paint';
 export * from './path_tool';
+export * from './render';
 export * from './service';
 export type { SettingValue } from './setting';
 export * from './transaction';

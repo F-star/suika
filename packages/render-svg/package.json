@@ -1,0 +1,21 @@
+{
+  "name": "@suika/render-svg",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/render-svg.es.js",
+  "module": "dist/render-svg.es.js",
+  "types": "dist/render-svg.d.ts",
+  "scripts": {
+    "dev": "node ../../scripts/dev.js render-svg",
+    "build": "tsc && vite build"
+  },
+  "dependencies": {
+    "@suika/geo": "workspace:^",
+    "@suika/render": "workspace:^"
+  },
+  "devDependencies": {
+    "vite": "^5.0.8"
+  }
+}

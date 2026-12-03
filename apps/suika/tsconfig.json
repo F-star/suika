@@ -21,6 +21,10 @@
       "@suika/icons": ["../../packages/icons/src"],
       "@suika/components": ["../../packages/components/src"],
       "@suika/geo": ["../../packages/geo/src"],
+      "@suika/render": ["../../packages/render/src"],
+      "@suika/render-canvas": ["../../packages/render-canvas/src"],
+      "@suika/render-svg": ["../../packages/render-svg/src"],
+      "@suika/render-pixi": ["../../packages/render-pixi/src"],
       "@suika/core": ["../../packages/core/src"],
       "@/*": ["./src/*"]
     },

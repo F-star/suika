@@ -20,12 +20,15 @@ import {
   resizeLine,
   resizeRect,
 } from '@suika/geo';
+import { createPathGeometry, type PathShape, RenderDirty } from '@suika/render';
 
 import { type IPaint, PaintType } from '../../paint';
+import { type RenderView } from '../../render/render_view';
 import { GraphicsType, type Optional } from '../../type';
 import {
   type GraphicsAttrs,
   type IGraphicsOpts,
+  type IShapeViewRecord,
   SuikaGraphics,
 } from '../graphics';
 import { type IDrawInfo } from '../type';
@@ -639,5 +642,34 @@ export class SuikaPath extends SuikaGraphics<PathAttrs> {
       );
     }
     return [commands];
+  }
+
+  protected override createShapeRecord(view: RenderView): IShapeViewRecord {
+    return {
+      view,
+      root: view.renderer.createPath(),
+    };
+  }
+
+  protected override syncShapeContent(
+    record: IShapeViewRecord,
+    dirty: RenderDirty,
+  ): void {
+    const pathShape = record.root as PathShape;
+    if ((dirty & RenderDirty.Geometry) !== 0) {
+      const geoPath = this.getGeoPath();
+      const bbox = geoPath.getBbox();
+      pathShape.setGeometry(
+        createPathGeometry({
+          id: this.attrs.id,
+          version: this.geometryVersion,
+          commands: geoPath.toCommands(),
+          bounds: Number.isFinite(bbox.minX) ? bbox : undefined,
+        }),
+      );
+    }
+    if ((dirty & RenderDirty.Paint) !== 0) {
+      pathShape.setPaints(this.buildPaintStack());
+    }
   }
 }

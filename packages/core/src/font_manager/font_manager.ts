@@ -68,5 +68,8 @@ class FontManager {
 }
 
 const fontManager = new FontManager();
-(window as any).fontManager = fontManager;
+if (typeof window !== 'undefined') {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (window as any).fontManager = fontManager;
+}
 export { fontManager };

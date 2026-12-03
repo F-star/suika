@@ -33,6 +33,14 @@ import {
   resizeLine,
   resizeRect,
 } from '@suika/geo';
+import {
+  createPaintStack,
+  type GroupShape,
+  type PaintStack,
+  type PathShape,
+  RenderDirty,
+  type Shape,
+} from '@suika/render';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 
 import { HALF_PI } from '../../constant';
@@ -44,6 +52,7 @@ import {
   type PaintImage,
   PaintType,
 } from '../../paint';
+import { type RenderView } from '../../render/render_view';
 import {
   GraphicsType,
   type IFillStrokeSVGAttrs,
@@ -59,6 +68,16 @@ import {
   type IGraphicsOpts,
 } from './graphics_attrs';
 
+export interface IShapeViewRecord {
+  view: RenderView;
+  root: Shape;
+  childrenContainer?: GroupShape;
+  mountedChildren?: Set<SuikaGraphics>;
+  /** Optional extra shape references owned by composite graphics (e.g. Frame) */
+  background?: PathShape;
+  border?: PathShape;
+}
+
 export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
   type = GraphicsType.Graph;
   attrs: ATTRS;
@@ -73,6 +92,8 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
   private _sortDirty = false;
 
   private noCollectUpdate: boolean;
+  protected shapeViews = new Map<string, IShapeViewRecord>();
+  protected geometryVersion = 1;
 
   constructor(
     attrs: Omit<Optional<ATTRS, 'transform'>, 'id'>,
@@ -139,6 +160,39 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
     return attrs;
   }
 
+  protected classifyDirtyKey(key: string): RenderDirty {
+    switch (key) {
+      case 'transform':
+        return RenderDirty.Transform;
+      case 'width':
+      case 'height':
+      case 'cornerRadius':
+      case 'count':
+      case 'starInnerScale':
+      case 'pathData':
+        return RenderDirty.Geometry;
+      case 'fill':
+      case 'stroke':
+      case 'strokeWidth':
+        return RenderDirty.Paint;
+      case 'visible':
+      case 'opacity':
+      case 'resizeToFit':
+        return RenderDirty.State;
+      case 'content':
+      case 'fontSize':
+      case 'fontFamily':
+      case 'letterSpacing':
+      case 'lineHeight':
+      case 'textAutoResize':
+        return RenderDirty.Layout;
+      case 'parentIndex':
+        return RenderDirty.Structure;
+      default:
+        return RenderDirty.None;
+    }
+  }
+
   updateAttrs(
     partialAttrs: Partial<GraphicsAttrs> & IAdvancedAttrs,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -150,40 +204,72 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
       this.clearBboxCache();
     }
 
+    let renderDirty = RenderDirty.None;
+
     if (
       'strokeWidth' in partialAttrs &&
       partialAttrs.strokeWidth === undefined
     ) {
-      partialAttrs.strokeWidth = 1;
+      partialAttrs = { ...partialAttrs, strokeWidth: 1 };
     }
 
     if (!partialAttrs.transform) {
       if (partialAttrs.x !== undefined || partialAttrs.y !== undefined) {
-        const tf = cloneDeep(this.attrs.transform);
-        if (partialAttrs.x) {
-          tf[4] = partialAttrs.x;
+        const prevTf = this.attrs.transform;
+        const nextX = partialAttrs.x !== undefined ? partialAttrs.x : prevTf[4];
+        const nextY = partialAttrs.y !== undefined ? partialAttrs.y : prevTf[5];
+        if (nextX !== prevTf[4] || nextY !== prevTf[5]) {
+          const tf = cloneDeep(prevTf);
+          tf[4] = nextX;
+          tf[5] = nextY;
+          this.attrs.transform = tf;
+          this.updatedKeys.add('transform');
+          renderDirty |= RenderDirty.Transform;
         }
-        if (partialAttrs.y) {
-          tf[5] = partialAttrs.y;
-        }
-        this.attrs.transform = tf;
-        this.updatedKeys.add('transform');
       }
     }
 
     if (partialAttrs.rotate !== undefined) {
+      const prevTf = [...this.attrs.transform];
       this.setRotate(partialAttrs.rotate);
+      if (!isEqual(prevTf, this.attrs.transform)) {
+        renderDirty |= RenderDirty.Transform;
+      }
     }
-    partialAttrs = omit(partialAttrs, 'x', 'y', 'rotate');
-    for (const key in partialAttrs) {
+
+    const restAttrs = omit(partialAttrs, 'x', 'y', 'rotate');
+    for (const key in restAttrs) {
+      const nextVal = restAttrs[key as keyof typeof restAttrs];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const prevVal = (this.attrs as any)[key];
+      const changed = !isEqual(prevVal, nextVal);
       this.updatedKeys.add(key);
-      // eslint-disable-next-line @typescript-eslint/no-this-alias, @typescript-eslint/no-explicit-any
-      (this.attrs as any)[key] = partialAttrs[key as keyof typeof partialAttrs];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (this.attrs as any)[key] = nextVal;
+      if (changed) {
+        renderDirty |= this.classifyDirtyKey(key);
+      }
+    }
+
+    if ((renderDirty & RenderDirty.Geometry) !== 0) {
+      this.geometryVersion += 1;
     }
 
     if (!this.noCollectUpdate || this.attrs.parentIndex) {
       this.doc.collectUpdatedGraphics(this.attrs.id);
     }
+
+    if (renderDirty !== RenderDirty.None) {
+      this.markRenderDirty(renderDirty);
+    }
+  }
+
+  setNoRender(val: boolean) {
+    if (this.noRender === val) {
+      return;
+    }
+    this.noRender = val;
+    this.markRenderDirty(RenderDirty.State);
   }
 
   cancelCollectUpdate() {
@@ -618,8 +704,16 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
   }
 
   setDeleted(val: boolean) {
+    if (this._deleted === val) {
+      return;
+    }
     this._deleted = val;
     this.doc.collectDeletedGraphics(this);
+    this.markRenderDirty(RenderDirty.State | RenderDirty.Structure);
+    const parent = this.getParent();
+    if (parent) {
+      parent.markRenderDirty(RenderDirty.Structure);
+    }
   }
 
   /**
@@ -902,6 +996,7 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
         },
       });
     }
+    this.markRenderDirty(RenderDirty.Structure);
   }
 
   insertAtParent(position: string) {
@@ -919,6 +1014,7 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
     if (this.children.some((item) => item.attrs.id === graphics.attrs.id)) {
       if (sortIdx) {
         this.sortChildren();
+        this.markRenderDirty(RenderDirty.Structure);
       }
       return;
     }
@@ -943,12 +1039,17 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
       // TODO: 考虑 this._sortDirty 标记为 true，然后找个合适的时机再排序，减少图形重复地调用 sortChildren
       this.sortChildren();
     }
+    this.markRenderDirty(RenderDirty.Structure);
   }
 
   removeChild(graphics: SuikaGraphics) {
+    const prevLen = this.children.length;
     this.children = this.children.filter(
       (item) => item.attrs.id !== graphics.attrs.id,
     );
+    if (this.children.length !== prevLen) {
+      this.markRenderDirty(RenderDirty.Structure);
+    }
   }
 
   hasAncestor(id: string): boolean {
@@ -1156,5 +1257,162 @@ export class SuikaGraphics<ATTRS extends GraphicsAttrs = GraphicsAttrs> {
       child.forEachVisibleChildNode(callback);
     }
     callback(this);
+  }
+
+  // ==================== Shape Lifecycle (v1 Render Architecture) ====================
+
+  getGeometryVersion(): number {
+    return this.geometryVersion;
+  }
+
+  isMountedInView(viewId: string): boolean {
+    return this.shapeViews.has(viewId);
+  }
+
+  getShapeInView(viewId: string): Shape | undefined {
+    return this.shapeViews.get(viewId)?.root;
+  }
+
+  markRenderDirty(dirty: RenderDirty): void {
+    if (dirty === RenderDirty.None || this.shapeViews.size === 0) {
+      return;
+    }
+    for (const record of this.shapeViews.values()) {
+      record.view.markDirty(this, dirty);
+    }
+  }
+
+  protected buildPaintStack(): PaintStack {
+    return createPaintStack({
+      fill: this.attrs.fill,
+      stroke: this.attrs.stroke,
+      strokeWidth: this.getStrokeWidth(),
+    });
+  }
+
+  protected createShapeRecord(view: RenderView): IShapeViewRecord {
+    const group = view.renderer.createGroup();
+    return {
+      view,
+      root: group,
+      childrenContainer: this.isContainer ? group : undefined,
+      mountedChildren: this.isContainer ? new Set<SuikaGraphics>() : undefined,
+    };
+  }
+
+  protected syncShapeContent(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _record: IShapeViewRecord,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _dirty: RenderDirty,
+  ): void {
+    // Base container has no geometric content; subclasses override as needed.
+  }
+
+  mount(view: RenderView, parent: GroupShape): Shape {
+    const existing = this.shapeViews.get(view.id);
+    if (existing) {
+      parent.insert(existing.root);
+      return existing.root;
+    }
+
+    const record = this.createShapeRecord(view);
+    this.shapeViews.set(view.id, record);
+    this.syncShape(view.id, RenderDirty.All & ~RenderDirty.Structure);
+    parent.insert(record.root);
+
+    if (this.isContainer && record.childrenContainer) {
+      this.syncChildrenShapes(view.id);
+    }
+
+    return record.root;
+  }
+
+  syncShape(viewId: string, dirty: RenderDirty): void {
+    const record = this.shapeViews.get(viewId);
+    if (!record) {
+      return;
+    }
+
+    if ((dirty & (RenderDirty.Transform | RenderDirty.State)) !== 0) {
+      record.root.setState({
+        transform: this.attrs.transform,
+        visible: this.isVisible() && !this.noRender && !this.isDeleted(),
+        opacity: this.getOpacity(),
+      });
+    }
+
+    this.syncShapeContent(record, dirty);
+
+    if (
+      (dirty & RenderDirty.Structure) !== 0 &&
+      this.isContainer &&
+      record.childrenContainer
+    ) {
+      this.syncChildrenShapes(viewId);
+    }
+  }
+
+  protected syncChildrenShapes(viewId: string): void {
+    const record = this.shapeViews.get(viewId);
+    if (!record || !record.childrenContainer) {
+      return;
+    }
+    const container = record.childrenContainer;
+    const prevMounted = record.mountedChildren ?? new Set<SuikaGraphics>();
+    const activeChildren = this.getChildren().filter(
+      (child) => !child.isDeleted(),
+    );
+    const activeSet = new Set<SuikaGraphics>(activeChildren);
+
+    // 1. Mount or reorder active children (reuses existing Shapes on reparent/reorder)
+    for (const child of activeChildren) {
+      const childRoot = child.mount(record.view, container);
+      container.insert(childRoot);
+    }
+
+    // 2. Unmount removed/deleted children, but DO NOT destroy live children reparented elsewhere
+    for (const oldChild of prevMounted) {
+      if (activeSet.has(oldChild)) {
+        continue;
+      }
+      const newParent = oldChild.getParent();
+      const reparentedToMountedParent =
+        !oldChild.isDeleted() &&
+        newParent !== undefined &&
+        newParent !== this &&
+        newParent.isMountedInView(viewId);
+
+      if (!reparentedToMountedParent) {
+        oldChild.unmount(viewId);
+      }
+    }
+
+    record.mountedChildren = activeSet;
+  }
+
+  unmount(viewId: string): void {
+    const record = this.shapeViews.get(viewId);
+    if (!record) {
+      return;
+    }
+    this.shapeViews.delete(viewId);
+
+    // Unmount children before destroying parent container
+    if (record.mountedChildren) {
+      for (const child of record.mountedChildren) {
+        if (child.getParent() === this || child.isDeleted()) {
+          child.unmount(viewId);
+        }
+      }
+      record.mountedChildren.clear();
+    }
+
+    record.background?.destroy();
+    record.border?.destroy();
+    if (record.childrenContainer && record.childrenContainer !== record.root) {
+      record.childrenContainer.destroy();
+    }
+    record.root.destroy();
   }
 }

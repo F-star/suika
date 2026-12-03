@@ -9,14 +9,17 @@ import {
   Matrix,
   roundRectToPathCmds,
 } from '@suika/geo';
+import { createRectGeometry, type PathShape, RenderDirty } from '@suika/render';
 
 import { ControlHandle } from '../control_handle_manager';
 import { type IPaint, PaintType } from '../paint';
+import { type RenderView } from '../render/render_view';
 import { GraphicsType, type Optional } from '../type';
 import { SuikaEllipse } from './ellipse';
 import {
   type GraphicsAttrs,
   type IGraphicsOpts,
+  type IShapeViewRecord,
   SuikaGraphics,
 } from './graphics';
 import { type IDrawInfo } from './type';
@@ -464,5 +467,33 @@ export class SuikaRect extends SuikaGraphics<RectAttrs> {
       );
     }
     return [commands];
+  }
+
+  protected override createShapeRecord(view: RenderView): IShapeViewRecord {
+    return {
+      view,
+      root: view.renderer.createPath(),
+    };
+  }
+
+  protected override syncShapeContent(
+    record: IShapeViewRecord,
+    dirty: RenderDirty,
+  ): void {
+    const pathShape = record.root as PathShape;
+    if ((dirty & RenderDirty.Geometry) !== 0) {
+      pathShape.setGeometry(
+        createRectGeometry({
+          id: this.attrs.id,
+          version: this.geometryVersion,
+          width: this.attrs.width,
+          height: this.attrs.height,
+          cornerRadius: this.attrs.cornerRadius,
+        }),
+      );
+    }
+    if ((dirty & RenderDirty.Paint) !== 0) {
+      pathShape.setPaints(this.buildPaintStack());
+    }
   }
 }

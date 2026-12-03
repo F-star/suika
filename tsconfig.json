@@ -14,6 +14,15 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@suika/common": ["packages/common/src"],
+      "@suika/geo": ["packages/geo/src"],
+      "@suika/render": ["packages/render/src"],
+      "@suika/render-canvas": ["packages/render-canvas/src"],
+      "@suika/render-svg": ["packages/render-svg/src"],
+      "@suika/render-pixi": ["packages/render-pixi/src"]
+    }
   }
 }

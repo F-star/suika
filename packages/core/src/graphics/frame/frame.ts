@@ -8,12 +8,20 @@ import {
   Matrix,
   mergeBoxes,
 } from '@suika/geo';
+import {
+  createPaintStack,
+  createRectGeometry,
+  type GroupShape,
+  RenderDirty,
+} from '@suika/render';
 
 import { type IPaint, PaintType } from '../../paint';
+import { type RenderView } from '../../render/render_view';
 import { GraphicsType, type Optional } from '../../type';
 import {
   type GraphicsAttrs,
   type IGraphicsOpts,
+  type IShapeViewRecord,
   SuikaGraphics,
 } from '../graphics';
 import { type IDrawInfo, type IHitOptions } from '../type';
@@ -346,6 +354,69 @@ export class SuikaFrame extends SuikaGraphics<FrameAttrs> {
     return `<rect width="${this.attrs.width}" height="${
       this.attrs.height
     }" transform="matrix(${tf.join(' ')})"${cornerRadiusStr}`;
+  }
+
+  protected override createShapeRecord(view: RenderView): IShapeViewRecord {
+    const root = view.renderer.createGroup();
+    const background = view.renderer.createPath();
+    const content = view.renderer.createGroup();
+    const border = view.renderer.createPath();
+
+    // Spec 5.2: background -> content (clipped) -> border (topmost)
+    root.insert(background);
+    root.insert(content);
+    root.insert(border);
+
+    return {
+      view,
+      root,
+      background,
+      childrenContainer: content,
+      border,
+      mountedChildren: new Set<SuikaGraphics>(),
+    };
+  }
+
+  protected override syncShapeContent(
+    record: IShapeViewRecord,
+    dirty: RenderDirty,
+  ): void {
+    const root = record.root as GroupShape;
+    const isGroup = this.isGroup();
+
+    if ((dirty & RenderDirty.State) !== 0) {
+      // Isolated compositing when Frame (not plain Group) has opacity < 1
+      root.setIsolated(!isGroup && this.getOpacity() < 1);
+      record.background?.setState({ visible: !isGroup });
+      record.border?.setState({ visible: !isGroup });
+    }
+
+    if ((dirty & (RenderDirty.Geometry | RenderDirty.State)) !== 0) {
+      const rectGeo = createRectGeometry({
+        id: this.attrs.id,
+        version: this.geometryVersion,
+        width: this.attrs.width,
+        height: this.attrs.height,
+        cornerRadius: this.attrs.cornerRadius,
+      });
+      record.background?.setGeometry(rectGeo);
+      record.border?.setGeometry(rectGeo);
+      record.childrenContainer?.setClip(isGroup ? null : rectGeo);
+    }
+
+    if ((dirty & (RenderDirty.Paint | RenderDirty.State)) !== 0) {
+      record.background?.setPaints(
+        createPaintStack({
+          fill: isGroup ? [] : this.attrs.fill,
+        }),
+      );
+      record.border?.setPaints(
+        createPaintStack({
+          stroke: isGroup ? [] : this.attrs.stroke,
+          strokeWidth: isGroup ? 0 : this.getStrokeWidth(),
+        }),
+      );
+    }
   }
 }
 

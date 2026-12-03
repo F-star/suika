@@ -12,13 +12,16 @@ import {
   Matrix,
   roundPolygon,
 } from '@suika/geo';
+import { createPathGeometry, type PathShape, RenderDirty } from '@suika/render';
 
 import { type IPaint, PaintType } from '../paint';
+import { type RenderView } from '../render/render_view';
 import { GraphicsType, type Optional } from '../type';
 import {
   type GraphicsAttrs,
   type IAdvancedAttrs,
   type IGraphicsOpts,
+  type IShapeViewRecord,
   SuikaGraphics,
 } from './graphics';
 import { type IDrawInfo } from './type';
@@ -303,5 +306,31 @@ export class SuikaStar extends SuikaGraphics<StarAttrs> {
       cmd.points = cmd.points.map((p) => matrix.apply(p));
     }
     return commandsToStr(cmds, precision);
+  }
+
+  protected override createShapeRecord(view: RenderView): IShapeViewRecord {
+    return {
+      view,
+      root: view.renderer.createPath(),
+    };
+  }
+
+  protected override syncShapeContent(
+    record: IShapeViewRecord,
+    dirty: RenderDirty,
+  ): void {
+    const pathShape = record.root as PathShape;
+    if ((dirty & RenderDirty.Geometry) !== 0) {
+      pathShape.setGeometry(
+        createPathGeometry({
+          id: this.attrs.id,
+          version: this.geometryVersion,
+          commands: this.toPathCmds(),
+        }),
+      );
+    }
+    if ((dirty & RenderDirty.Paint) !== 0) {
+      pathShape.setPaints(this.buildPaintStack());
+    }
   }
 }

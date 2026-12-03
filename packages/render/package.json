@@ -1,0 +1,20 @@
+{
+  "name": "@suika/render",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/render.es.js",
+  "module": "dist/render.es.js",
+  "types": "dist/render.d.ts",
+  "scripts": {
+    "dev": "node ../../scripts/dev.js render",
+    "build": "tsc && vite build"
+  },
+  "dependencies": {
+    "@suika/geo": "workspace:^"
+  },
+  "devDependencies": {
+    "vite": "^5.0.8"
+  }
+}

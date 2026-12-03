@@ -1,0 +1,21 @@
+{
+  "name": "@suika/render-canvas",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/render-canvas.es.js",
+  "module": "dist/render-canvas.es.js",
+  "types": "dist/render-canvas.d.ts",
+  "scripts": {
+    "dev": "node ../../scripts/dev.js render-canvas",
+    "build": "tsc && vite build"
+  },
+  "dependencies": {
+    "@suika/geo": "workspace:^",
+    "@suika/render": "workspace:^"
+  },
+  "devDependencies": {
+    "vite": "^5.0.8"
+  }
+}

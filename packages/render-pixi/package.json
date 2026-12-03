@@ -1,0 +1,21 @@
+{
+  "name": "@suika/render-pixi",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/render-pixi.es.js",
+  "module": "dist/render-pixi.es.js",
+  "types": "dist/render-pixi.d.ts",
+  "scripts": {
+    "dev": "node ../../scripts/dev.js render-pixi",
+    "build": "tsc && vite build"
+  },
+  "dependencies": {
+    "@suika/geo": "workspace:^",
+    "@suika/render": "workspace:^"
+  },
+  "devDependencies": {
+    "vite": "^5.0.8"
+  }
+}

@@ -6,13 +6,20 @@ import {
   type IPoint,
   Matrix,
 } from '@suika/geo';
+import {
+  createEllipseGeometry,
+  type PathShape,
+  RenderDirty,
+} from '@suika/render';
 
 import { DOUBLE_PI } from '../constant';
 import { PaintType } from '../paint';
+import { type RenderView } from '../render/render_view';
 import { GraphicsType, type Optional } from '../type';
 import {
   type GraphicsAttrs,
   type IGraphicsOpts,
+  type IShapeViewRecord,
   SuikaGraphics,
 } from './graphics';
 import { type IDrawInfo } from './type';
@@ -213,5 +220,32 @@ export class SuikaEllipse extends SuikaGraphics<EllipseAttrs> {
     });
 
     return commandsToStr(commands, precision);
+  }
+
+  protected override createShapeRecord(view: RenderView): IShapeViewRecord {
+    return {
+      view,
+      root: view.renderer.createPath(),
+    };
+  }
+
+  protected override syncShapeContent(
+    record: IShapeViewRecord,
+    dirty: RenderDirty,
+  ): void {
+    const pathShape = record.root as PathShape;
+    if ((dirty & RenderDirty.Geometry) !== 0) {
+      pathShape.setGeometry(
+        createEllipseGeometry({
+          id: this.attrs.id,
+          version: this.geometryVersion,
+          width: this.attrs.width,
+          height: this.attrs.height,
+        }),
+      );
+    }
+    if ((dirty & RenderDirty.Paint) !== 0) {
+      pathShape.setPaints(this.buildPaintStack());
+    }
   }
 }
