@@ -62,7 +62,6 @@ export class SceneGraph {
     // 获取视口区域
     const { canvasElement: canvas, ctx, setting } = this.editor;
     const zoom = this.editor.viewportManager.getZoom();
-    const selectedElements = this.editor.selectedElements;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
@@ -93,6 +92,24 @@ export class SceneGraph {
       canvasGraphics.draw({ ctx, imgManager, smooth, viewportArea });
       ctx.restore();
     }
+
+    this.renderOverlayOnly();
+    this.emitRender();
+  });
+
+  /**
+   * Transitional helper that draws legacy overlays on top of the canvas
+   * after RenderView commits contentRoot. Will be removed in Phase 4 when
+   * overlays migrate to renderer.overlayRoot.
+   */
+  renderOverlayOnly() {
+    const { ctx, setting } = this.editor;
+    const zoom = this.editor.viewportManager.getZoom();
+    const selectedElements = this.editor.selectedElements;
+    const dpr = getDevicePixelRatio();
+    const imgManager = this.editor.imgManager;
+    const canvasGraphics = this.editor.doc.getCurrentCanvas();
+    const smooth = zoom <= 1;
 
     /********** draw guide line *********/
     ctx.save();
@@ -153,6 +170,7 @@ export class SceneGraph {
         (isFrameGraphics(frame) && frame.isGroup()) ||
         frame.isDeleted() ||
         // check canvas
+        !canvasGraphics ||
         !frame.hasAncestor(canvasGraphics.attrs.id)
       ) {
         continue;
@@ -206,9 +224,11 @@ export class SceneGraph {
     }
 
     ctx.restore();
+  }
 
+  emitRender() {
     this.eventEmitter.emit('render');
-  });
+  }
 
   private drawGraphsOutline(
     graphicsArr: SuikaGraphics[],

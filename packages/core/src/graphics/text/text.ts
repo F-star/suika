@@ -7,15 +7,23 @@ import {
   type IPoint,
   Matrix,
 } from '@suika/geo';
+import {
+  createPaintStack,
+  type GlyphRunItem,
+  type GlyphRunShape,
+  RenderDirty,
+} from '@suika/render';
 import svgpath from 'svgpath';
 
 import { fontManager } from '../../font_manager';
 import { type IPaint, PaintType } from '../../paint';
+import { type RenderView } from '../../render/render_view';
 import { GraphicsType, type Optional } from '../../type';
 import {
   type GraphicsAttrs,
   type IAdvancedAttrs,
   type IGraphicsOpts,
+  type IShapeViewRecord,
   SuikaGraphics,
 } from '../graphics';
 import { type IDrawInfo } from '../type';
@@ -45,6 +53,7 @@ export class SuikaText extends SuikaGraphics<TextAttrs> {
   override type = GraphicsType.Text;
 
   paragraph: Paragraph;
+  private glyphRunVersion = 1;
 
   constructor(
     attrs: Optional<Omit<TextAttrs, 'id'>, 'width' | 'height' | 'transform'>,
@@ -123,6 +132,8 @@ export class SuikaText extends SuikaGraphics<TextAttrs> {
         letterSpacing: this.attrs.letterSpacing,
         maxWidth,
       });
+      this.glyphRunVersion += 1;
+      this.markRenderDirty(RenderDirty.Layout);
     }
   }
 
@@ -361,5 +372,50 @@ export class SuikaText extends SuikaGraphics<TextAttrs> {
         uiType: 'string',
       },
     ];
+  }
+
+  protected override createShapeRecord(view: RenderView): IShapeViewRecord {
+    return {
+      view,
+      root: view.renderer.createGlyphRun(),
+    };
+  }
+
+  protected override syncShapeContent(
+    record: IShapeViewRecord,
+    dirty: RenderDirty,
+  ): void {
+    const glyphRunShape = record.root as GlyphRunShape;
+    if ((dirty & (RenderDirty.Layout | RenderDirty.Geometry)) !== 0) {
+      const toPixelMatrix = this.paragraph.getToPixelMatrix();
+      const glyphLines = this.getGlyphs();
+      const items: GlyphRunItem[] = [];
+      for (const line of glyphLines) {
+        for (const glyph of line) {
+          if (!glyph.glyphGeometry) continue;
+          const pos = toPixelMatrix.apply(glyph.position);
+          items.push({
+            glyph: glyph.glyphGeometry,
+            x: pos.x,
+            y: pos.y,
+          });
+        }
+      }
+      glyphRunShape.setGlyphs({
+        id: this.attrs.id,
+        version: this.glyphRunVersion,
+        items,
+      });
+    }
+    if ((dirty & RenderDirty.Paint) !== 0) {
+      glyphRunShape.setPaints(
+        createPaintStack({
+          fill: this.attrs.fill,
+          stroke: this.attrs.stroke,
+          strokeWidth: this.getStrokeWidth(),
+          miterLimit: 8,
+        }),
+      );
+    }
   }
 }

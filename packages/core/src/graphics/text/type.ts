@@ -1,4 +1,5 @@
 import { type IPoint } from '@suika/geo';
+import { type GlyphGeometryResource } from '@suika/render';
 
 export interface ITextMetrics {
   readonly width: number;
@@ -14,6 +15,8 @@ export interface IGlyph {
   readonly width: number;
   readonly position: IPoint;
   readonly commands: string;
+  readonly glyphId?: number;
+  readonly glyphGeometry?: GlyphGeometryResource;
   // character index in content
   logicIndex: number;
 }

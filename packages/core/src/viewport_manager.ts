@@ -203,6 +203,11 @@ export class ViewportManager {
   setViewportSize({ width, height }: ISize) {
     const dpr = getDevicePixelRatio();
 
+    if (this.editor.renderView) {
+      this.editor.renderView.resize(width, height, dpr);
+      return;
+    }
+
     this.editor.canvasElement.width = width * dpr;
     this.editor.canvasElement.style.width = width + 'px';
 

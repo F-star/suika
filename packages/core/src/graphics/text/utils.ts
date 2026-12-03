@@ -1,4 +1,5 @@
 import { fontManager } from '../../font_manager';
+import { glyphGeometryCache } from './glyph_cache';
 import { type IFontStyle, type IGlyph } from './type';
 
 export const calcGlyphInfos = (content: string, fontStyle: IFontStyle) => {
@@ -56,10 +57,23 @@ export const calcGlyphInfos = (content: string, fontStyle: IFontStyle) => {
       width += letterSpacingVal;
     }
 
+    const glyphGeometry =
+      glyph.path.commands.length > 0
+        ? glyphGeometryCache.getOrCreate({
+            fontFamily: fontStyle.fontFamily,
+            glyphId: glyph.index,
+            fontSize: fontStyle.fontSize,
+            unitsPerEm: font.unitsPerEm,
+            commands: glyph.path.commands,
+          })
+        : undefined;
+
     glyphs.push({
       position: { x: x, y: y },
       width: width,
       commands: glyph.path.toPathData(100),
+      glyphId: glyph.index,
+      glyphGeometry,
       logicIndex: i,
     });
     x += width;

@@ -18,6 +18,7 @@ import {
   SuikaRegularPolygon,
   SuikaStar,
 } from '../../graphics';
+import { GlyphGeometryCache } from '../../graphics/text/glyph_cache';
 import { RenderView, type RenderViewScheduleAdapter } from '../render_view';
 
 const createManualScheduler = () => {
@@ -372,5 +373,83 @@ describe('RenderView & SuikaGraphics Shape lifecycle', () => {
 
     view2.destroy();
     expect(rect.isMountedInView(view2.id)).toBe(false);
+  });
+
+  test('SuikaPath pathData edit bumps geometry version and GlyphGeometryCache shares logical-px glyphs', () => {
+    const { doc, page1 } = createDocAndPage();
+    const path = new SuikaPath(
+      {
+        id: 'p-edit',
+        objectName: 'Path Edit',
+        width: 100,
+        height: 100,
+        pathData: [
+          {
+            closed: false,
+            segs: [
+              {
+                point: { x: 0, y: 0 },
+                in: { x: 0, y: 0 },
+                out: { x: 0, y: 0 },
+              },
+              {
+                point: { x: 100, y: 100 },
+                in: { x: 0, y: 0 },
+                out: { x: 0, y: 0 },
+              },
+            ],
+          },
+        ],
+      },
+      { doc },
+    );
+    doc.addGraphics(path);
+    page1.insertChild(path);
+    view.mountPage(page1);
+    scheduler.tick();
+
+    const v1 = path.getGeometryVersion();
+    // Edit control handle without changing width/height: geometryVersion must still bump
+    path.updateAttrs({
+      pathData: [
+        {
+          closed: false,
+          segs: [
+            { point: { x: 0, y: 0 }, in: { x: 0, y: 0 }, out: { x: 20, y: 0 } },
+            {
+              point: { x: 100, y: 100 },
+              in: { x: -20, y: 0 },
+              out: { x: 0, y: 0 },
+            },
+          ],
+        },
+      ],
+    });
+    scheduler.tick();
+    expect(path.getGeometryVersion()).toBeGreaterThan(v1);
+
+    // GlyphGeometryCache pre-scales font units into logical px (Y-down) and shares by (fontFamily, glyphId, fontSize)
+    const cache = new GlyphGeometryCache();
+    const g1 = cache.getOrCreate({
+      fontFamily: 'Inter',
+      glyphId: 42,
+      fontSize: 20,
+      unitsPerEm: 1000,
+      commands: [
+        { type: 'M', x: 100, y: 500 },
+        { type: 'L', x: 500, y: 0 },
+        { type: 'Z' },
+      ],
+    });
+    const g2 = cache.getOrCreate({
+      fontFamily: 'Inter',
+      glyphId: 42,
+      fontSize: 20,
+      unitsPerEm: 1000,
+      commands: [],
+    });
+    expect(g1).toBe(g2);
+    expect(cache.size).toBe(1);
+    expect(g1.commands[0].points[0]).toEqual({ x: 2, y: -10 });
   });
 });

@@ -259,6 +259,9 @@ importers:
       '@suika/icons':
         specifier: workspace:^
         version: link:../../packages/icons
+      '@suika/render-canvas':
+        specifier: workspace:^
+        version: link:../../packages/render-canvas
       '@tailwindcss/vite':
         specifier: ^4.1.15
         version: 4.1.15(vite@5.4.14(@types/node@20.11.5)(less@4.2.2)(lightningcss@1.30.2)(sass@1.62.0)(terser@5.39.0))

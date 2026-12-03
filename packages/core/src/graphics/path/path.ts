@@ -117,9 +117,12 @@ export class SuikaPath extends SuikaGraphics<PathAttrs> {
 
     const keys = Object.keys(partialAttrs);
 
+    let pathDataMutated = false;
+
     if (partialAttrs.pathData) {
       const transform = partialAttrs.transform ?? this.attrs.transform;
       this.attrs.pathData = partialAttrs.pathData;
+      pathDataMutated = true;
       partialAttrs = {
         ...partialAttrs,
         ...SuikaPath.recomputeAttrs(partialAttrs.pathData!, transform),
@@ -132,9 +135,18 @@ export class SuikaPath extends SuikaGraphics<PathAttrs> {
         partialAttrs.height ?? this.attrs.height,
       );
       this.attrs.pathData = newPathData;
+      pathDataMutated = true;
     }
 
+    const prevGeoVersion = this.geometryVersion;
     super.updateAttrs(partialAttrs);
+    if (pathDataMutated) {
+      this.geoPath = null;
+      if (this.geometryVersion === prevGeoVersion) {
+        this.geometryVersion += 1;
+        this.markRenderDirty(RenderDirty.Geometry);
+      }
+    }
   }
 
   override calcNewAttrsByControlHandle(

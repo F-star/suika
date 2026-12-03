@@ -8,6 +8,7 @@ import {
   type SettingValue,
   SuikaEditor,
 } from '@suika/core';
+import { CanvasRenderBackend } from '@suika/render-canvas';
 import { type FC, useEffect, useRef, useState } from 'react';
 
 import { FONT_FILES } from '@/constant';
@@ -84,7 +85,7 @@ const Editor: FC = () => {
         setProgress(100);
         if (isCanceled) return;
 
-        const editor = new SuikaEditor({
+        const editor = await SuikaEditor.create({
           containerElement: containerRef.current!,
           width: document.body.clientWidth - leftRightMargin,
           height: document.body.clientHeight - topMargin,
@@ -93,6 +94,7 @@ const Editor: FC = () => {
           showPerfMonitor: false,
           userPreference: userPreference,
           pathTool,
+          renderBackend: new CanvasRenderBackend(),
         });
         editorReference.value = editor;
 

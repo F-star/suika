@@ -1,5 +1,6 @@
 import { EventEmitter, genUuid } from '@suika/common';
 import { type IPoint, mergeBoxes } from '@suika/geo';
+import { type RenderBackend, type Renderer } from '@suika/render';
 
 import { CanvasDragger } from './canvas_dragger';
 import { ClipboardManager } from './clipboard';
@@ -15,6 +16,7 @@ import { PathEditor } from './path_editor';
 import { type PathTool } from './path_tool';
 import { PerfMonitor } from './perf_monitor';
 import { RefLine } from './ref_line';
+import { RenderView } from './render/render_view';
 import { Ruler } from './ruler';
 import { SceneGraph } from './scene/scene_graph';
 import { SelectedBox } from './selected_box';
@@ -35,6 +37,12 @@ interface IEditorOptions {
   showPerfMonitor?: boolean;
   userPreference?: Partial<SettingValue>;
   pathTool: PathTool;
+  /** Optional pre-created Renderer (used by SuikaEditor.create) */
+  renderer?: Renderer;
+}
+
+export interface IEditorCreateOptions extends Omit<IEditorOptions, 'renderer'> {
+  renderBackend?: RenderBackend;
 }
 
 interface Events {
@@ -47,11 +55,13 @@ export class SuikaEditor {
   containerElement: HTMLDivElement;
   canvasElement: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
+  renderView?: RenderView;
 
   appVersion = 'suika-editor_0.0.3';
   paperId: string;
 
   private emitter = new EventEmitter<Events>();
+  private unbindCurrentDocEvents?: () => void;
 
   doc: SuikaDocument;
   sceneGraph: SceneGraph;
@@ -83,12 +93,52 @@ export class SuikaEditor {
   perfMonitor: PerfMonitor;
   private unbindSVGDropEvents: () => void;
 
+  static async create(options: IEditorCreateOptions): Promise<SuikaEditor> {
+    if (!options.renderBackend) {
+      return new SuikaEditor(options);
+    }
+
+    let editorRef: SuikaEditor | null = null;
+    const renderer = await options.renderBackend.createRenderer({
+      container: options.containerElement,
+      onInvalidate: () => {
+        editorRef?.renderView?.requestRender();
+      },
+    });
+    const editor = new SuikaEditor({
+      ...options,
+      renderer,
+    });
+    editorRef = editor;
+    return editor;
+  }
+
   constructor(options: IEditorOptions) {
     this.pathTool = options.pathTool;
     this.containerElement = options.containerElement;
-    this.canvasElement = document.createElement('canvas');
-    this.containerElement.appendChild(this.canvasElement);
-    this.ctx = this.canvasElement.getContext('2d')!;
+
+    if (options.renderer) {
+      this.renderView = new RenderView(options.renderer, {
+        hooks: {
+          onAfterCommit: () => {
+            if (this.ctx) {
+              this.sceneGraph.renderOverlayOnly();
+            }
+            this.sceneGraph.emitRender();
+          },
+        },
+      });
+      if (options.renderer.element instanceof HTMLCanvasElement) {
+        this.canvasElement = options.renderer.element;
+      } else {
+        this.canvasElement = document.createElement('canvas');
+      }
+      this.ctx = this.canvasElement.getContext('2d')!;
+    } else {
+      this.canvasElement = document.createElement('canvas');
+      this.containerElement.appendChild(this.canvasElement);
+      this.ctx = this.canvasElement.getContext('2d')!;
+    }
 
     this.setting = new Setting(options.userPreference);
     if (options.offsetX) {
@@ -163,7 +213,21 @@ export class SuikaEditor {
       height: options.height,
     });
 
+    if (this.renderView) {
+      this.syncRenderViewport();
+      this.viewportManager.on('viewMatrixChange', () => {
+        this.syncRenderViewport();
+      });
+      this.setting.on('update', (_val, changedKey) => {
+        if (changedKey === 'canvasBgColor') {
+          this.syncRenderViewport();
+        }
+      });
+    }
+
+    this.bindCurrentDocEvents();
     this.doc.setCurrentCanvas(canvas.attrs.id);
+    this.mountCurrentCanvasToRenderView();
 
     this.perfMonitor = new PerfMonitor();
     if (options.showPerfMonitor) {
@@ -179,13 +243,54 @@ export class SuikaEditor {
     });
   }
 
+  private syncRenderViewport() {
+    if (!this.renderView) {
+      return;
+    }
+    const zoom = this.viewportManager.getZoom();
+    this.renderView.setViewport({
+      viewMatrix: this.viewportManager.getViewMatrix().getArray(),
+      zoom,
+      backgroundColor: this.setting.get('canvasBgColor'),
+      imageSmoothing: zoom <= 1,
+    });
+  }
+
+  private bindCurrentDocEvents() {
+    this.unbindCurrentDocEvents?.();
+    const doc = this.doc;
+    const onCanvasChange = () => {
+      this.mountCurrentCanvasToRenderView();
+    };
+    doc.on('currentCanvasChange', onCanvasChange);
+    this.unbindCurrentDocEvents = () => {
+      doc.off('currentCanvasChange', onCanvasChange);
+    };
+  }
+
+  private mountCurrentCanvasToRenderView() {
+    if (!this.renderView) {
+      return;
+    }
+    const currentCanvas = this.doc.getCurrentCanvas();
+    if (currentCanvas) {
+      this.renderView.mountPage(currentCanvas);
+    } else {
+      this.renderView.unmountPage();
+    }
+  }
+
   setContents(data: IEditorPaperData) {
+    this.renderView?.unmountPage();
     this.sceneGraph.load(data.data);
+    this.bindCurrentDocEvents();
     this.commandManager.clearRecords();
     this.paperId = data.paperId ?? genUuid();
 
     const firstCanvas = this.doc.getChildren()[0];
-    this.doc.setCurrentCanvas(firstCanvas.attrs.id);
+    if (firstCanvas) {
+      this.doc.setCurrentCanvas(firstCanvas.attrs.id);
+    }
 
     if (!this.doc.getChildren().length) {
       const canvas = new SuikaCanvas(
@@ -202,7 +307,9 @@ export class SuikaEditor {
       this.doc.setCurrentCanvas(canvas.attrs.id);
     }
 
+    this.mountCurrentCanvasToRenderView();
     this.viewportManager.zoomToFit(1);
+    this.syncRenderViewport();
   }
 
   appendContent(data: GraphicsAttrs[]) {
@@ -218,7 +325,12 @@ export class SuikaEditor {
   }
 
   destroy() {
-    this.containerElement.removeChild(this.canvasElement);
+    this.unbindCurrentDocEvents?.();
+    if (this.renderView) {
+      this.renderView.destroy();
+    } else if (this.canvasElement.parentNode === this.containerElement) {
+      this.containerElement.removeChild(this.canvasElement);
+    }
     this.textEditor.destroy();
     this.keybindingManager.destroy();
     this.hostEventManager.destroy();
@@ -263,6 +375,10 @@ export class SuikaEditor {
     return this.toScenePt({ x, y }, round);
   }
   render() {
+    if (this.renderView) {
+      this.renderView.requestRender();
+      return;
+    }
     this.sceneGraph.render();
   }
 

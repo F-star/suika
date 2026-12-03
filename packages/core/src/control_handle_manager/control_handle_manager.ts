@@ -168,15 +168,12 @@ export class ControlHandleManager {
     const s = this.transformHandles.get('s')!;
     const w = this.transformHandles.get('w')!;
     const e = this.transformHandles.get('e')!;
-    n.graphics.attrs.width = s.graphics.attrs.width =
-      rect.width * zoom - handleSize - handleStrokeWidth;
-    w.graphics.attrs.height = e.graphics.attrs.height =
-      rect.height * zoom - handleSize - handleStrokeWidth;
-    n.graphics.attrs.height =
-      s.graphics.attrs.height =
-      w.graphics.attrs.width =
-      e.graphics.attrs.width =
-        neswHandleWidth;
+    const nsWidth = rect.width * zoom - handleSize - handleStrokeWidth;
+    const weHeight = rect.height * zoom - handleSize - handleStrokeWidth;
+    n.graphics.updateAttrs({ width: nsWidth, height: neswHandleWidth });
+    s.graphics.updateAttrs({ width: nsWidth, height: neswHandleWidth });
+    w.graphics.updateAttrs({ width: neswHandleWidth, height: weHeight });
+    e.graphics.updateAttrs({ width: neswHandleWidth, height: weHeight });
 
     const heightTransform = new Matrix()
       .rotate(HALF_PI)
