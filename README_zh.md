@@ -69,6 +69,35 @@ pnpm build
 
 构建产物在目录：`apps/suika/build`.
 
+## 桌面客户端
+
+Suika 提供基于 Electron 的本地桌面客户端（位于 `apps/suika-desktop`），详细说明可查看 [apps/suika-desktop/README_zh.md](./apps/suika-desktop/README_zh.md)。
+
+![Suika Desktop](./apps/suika-desktop/screenshot.png)
+
+### 客户端特性
+
+- **多标签页编辑**：在单个窗口中打开、切换和关闭多个 `.suika` 文档，支持未保存状态标记及关闭/退出时的保存确认提示；
+- **Home 首页与最近文件**：支持从首页快速新建文档、打开本地文件，以及查看和管理最近打开/保存的文件列表；
+- **原生文件读写**：通过系统原生对话框完成打开、保存、另存为以及 SVG/PNG 导出，并防止覆盖已在其他标签页打开的文件；
+- **系统集成与拖拽打开**：支持 `.suika` 文件关联、命令行/单实例打开以及直接拖拽文件到窗口打开。
+
+### 开发运行
+
+在项目根目录安装依赖后运行：
+
+```sh
+pnpm desktop:dev
+```
+
+### 构建安装包
+
+```sh
+pnpm desktop:build
+```
+
+打包产物（macOS `dmg`、Windows `nsis`、Linux `AppImage`）会输出到 `apps/suika-desktop/release` 目录。如需清理构建缓存，可运行 `pnpm desktop:clean`。
+
 ## 编辑器内核设计
 
 [编辑器内核的类结构设计-脑图](https://f5b8b9lm1y.feishu.cn/mindnotes/DgJRb2GpGmdGdKnfl3rcJzw6n5e#mindmap)
