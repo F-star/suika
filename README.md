@@ -59,6 +59,33 @@ pnpm build
 
 The target output folder is `apps/suika/build`.
 
+## Desktop App
+
+Suika also provides a local Electron desktop client (`apps/suika-desktop`). See [apps/suika-desktop/README.md](./apps/suika-desktop/README.md) for more details.
+
+![Suika Desktop](./apps/suika-desktop/screenshot.png)
+
+### Desktop Features
+
+- **Multi-Tab Editor**: Open, switch, and close multiple `.suika` documents in one tabbed window, with dirty-state tracking and unsaved-change prompts.
+- **Home Page & Recent Files**: Quickly create a new document, open files, or reopen recent `.suika` files.
+- **Native File Operations**: Native Open, Save, Save As, and SVG/PNG export dialogs, plus overwrite protection for files open in other tabs.
+- **OS Integration**: Open `.suika` files via OS file association, command line, or drag-and-drop onto the window.
+
+### Run Desktop in Development
+
+```sh
+pnpm desktop:dev
+```
+
+### Build Desktop Installers
+
+```sh
+pnpm desktop:build
+```
+
+The packaged installers (`dmg` / `nsis` / `AppImage`) are output to `apps/suika-desktop/release`. You can run `pnpm desktop:clean` to clean previous desktop build artifacts.
+
 ## Icon
 
 [figma design](https://www.figma.com/community/file/1224385128783567603/suika-icons)

@@ -13,6 +13,7 @@ import { type FC, useEffect, useRef, useState } from 'react';
 import { FONT_FILES } from '@/constant';
 
 import { EditorContext } from '../context';
+import { desktopFileService } from '../lib/desktop-file-service';
 import { AutoSaveGraphics } from '../store/auto-save-graphs';
 import { ClearCanvasDialog } from './ClearCanvasDialog';
 import { ContextMenu } from './ContextMenu';
@@ -50,6 +51,34 @@ const Editor: FC = () => {
   const [clearCanvasOpen, setClearCanvasOpen] = useState(false);
 
   useEffect(() => {
+    const desktop = desktopFileService();
+    if (!desktop || !suikaEditor) return;
+
+    return desktop.onContentRequest(() => ({
+      content: suikaEditor.sceneGraph.toJSON(),
+      historyId: suikaEditor.commandManager.getCurrentHistoryId(),
+    }));
+  }, [suikaEditor]);
+
+  useEffect(() => {
+    const desktop = desktopFileService();
+    if (!desktop || !suikaEditor) return;
+
+    const syncDocumentHistoryId = () => {
+      const id = suikaEditor.commandManager.getCurrentHistoryId();
+      desktop.setDocumentHistoryId(id);
+    };
+
+    syncDocumentHistoryId();
+    const id = suikaEditor.commandManager.getCurrentHistoryId();
+    desktop.markDocumentLoaded(id);
+    suikaEditor.commandManager.on('change', syncDocumentHistoryId);
+    return () => {
+      suikaEditor.commandManager.off('change', syncDocumentHistoryId);
+    };
+  }, [suikaEditor]);
+
+  useEffect(() => {
     if (containerRef.current) {
       const userPreferenceEncoded = localStorage.getItem(USER_PREFERENCE_KEY);
       const userPreference = userPreferenceEncoded
@@ -80,6 +109,8 @@ const Editor: FC = () => {
         await fontManager.loadFonts(FONT_FILES);
 
         const pathTool = new PathTool(await initPathKit());
+        const initialDocument =
+          await desktopFileService()?.getInitialDocument();
 
         setProgress(100);
         if (isCanceled) return;
@@ -95,6 +126,9 @@ const Editor: FC = () => {
           pathTool,
         });
         editorReference.value = editor;
+        if (initialDocument) {
+          editor.setContents(JSON.parse(initialDocument));
+        }
 
         editor.setting.on(
           'update',
@@ -110,7 +144,11 @@ const Editor: FC = () => {
 
         (window as any).editor = editor;
 
-        new AutoSaveGraphics(editor);
+        // A desktop document is explicitly opened and saved through Electron's
+        // native file APIs. Do not restore or overwrite it via browser storage.
+        if (!desktopFileService()) {
+          new AutoSaveGraphics(editor);
+        }
 
         window.addEventListener('resize', changeViewport);
 

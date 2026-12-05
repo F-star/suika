@@ -58,7 +58,7 @@
   "file": "文件",
   "edit": "编辑",
   "object": "对象",
-  "import.originFile": "从本地导入",
+  "import.originFile": "打开…",
   "import.svgFile": "导入 SVG 文件",
 
   "export.originFile": "导出到本地",
@@ -111,5 +111,10 @@
   "align.right": "右对齐",
   "align.top": "顶部对齐",
   "align.verticalCenter": "上下居中对齐",
-  "align.bottom": "底部对齐"
+  "align.bottom": "底部对齐",
+
+  "home": "主页",
+  "home.newFile": "新建文件",
+  "home.recentFiles": "最近文件",
+  "home.noRecentFiles": "暂无最近文件"
 }
