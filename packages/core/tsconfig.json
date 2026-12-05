@@ -19,6 +19,7 @@
 
     "allowSyntheticDefaultImports": true,
     "noImplicitOverride": true,
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"],
     "paths": {
       "@suika/common": ["../common/src"],
       "@suika/geo": ["../geo/src"]
