@@ -88,7 +88,7 @@ export class ClipboardManager {
     };
   }
 
-  private async createGraphicsWithImg(imgUrl: string) {
+  async createGraphicsWithImg(imgUrl: string, record = false) {
     const editor = this.editor;
     await editor.imgManager.addImg(imgUrl);
     const img = editor.imgManager.getImg(imgUrl);
@@ -111,6 +111,12 @@ export class ClipboardManager {
       );
       editor.sceneGraph.addItems([rectGraphics]);
       editor.doc.getCurrentCanvas().insertChild(rectGraphics);
+      if (record) {
+        editor.selectedElements.setItems([rectGraphics]);
+        new Transaction(editor)
+          .addNewIds([rectGraphics.attrs.id])
+          .commit('insert generated image');
+      }
       editor.render();
     }
   }

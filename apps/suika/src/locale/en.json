@@ -60,6 +60,8 @@
   "edit": "Edit",
   "object": "Object",
   "import.originFile": "Import local file",
+  "generateImage": "Generate image",
+  "generateImage.error": "Could not insert the generated image.",
   "import.svgFile": "Import SVG file",
 
   "export.originFile": "Save local copy",
