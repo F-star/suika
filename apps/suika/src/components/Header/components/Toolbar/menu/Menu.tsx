@@ -29,6 +29,34 @@ interface IProps {
 export const Menu: FC<IProps> = ({ onClearCanvas }) => {
   const intl = useIntl();
   const editor = useContext(EditorContext);
+  const generate = (window as Window & {
+    generateRaster?: () => Promise<Blob | null>;
+  }).generateRaster;
+  const [generating, setGenerating] = useState(false);
+  const generateImage = async () => {
+    if (!editor || !generate || generating) return;
+    const target = editor.doc.getCurrentCanvas();
+    setGenerating(true);
+    try {
+      const blob = await generate();
+      if (!blob) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(blob.type)) throw new Error();
+      const bitmap = await createImageBitmap(blob);
+      bitmap.close();
+      const src = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      if (target !== editor.doc.getCurrentCanvas()) throw new Error();
+      await editor.clipboard.createGraphicsWithImg(src, true);
+    } catch {
+      window.alert(intl.formatMessage({ id: 'generateImage.error' }));
+    } finally {
+      setGenerating(false);
+    }
+  };
   const [nudgeAmountOpen, setNudgeAmountOpen] = useState(false);
   const [offsetVectorOpen, setOffsetVectorOpen] = useState(false);
   const [historyStatus, setHistoryStatus] = useState<IHistoryStatus>({
@@ -96,6 +124,15 @@ export const Menu: FC<IProps> = ({ onClearCanvas }) => {
           key: 'importSVG',
           label: t({ id: 'import.svgFile' }),
         },
+        ...(typeof generate === 'function'
+          ? [
+              {
+                key: 'generateImage',
+                label: t({ id: 'generateImage' }),
+                disabled: generating,
+              },
+            ]
+          : []),
         {
           type: 'divider',
         },
@@ -321,6 +358,9 @@ export const Menu: FC<IProps> = ({ onClearCanvas }) => {
           editor.selectedElements.getItems(),
         );
         editor.render();
+        break;
+      case 'generateImage':
+        void generateImage();
         break;
       case 'import':
         importService.importOriginFile(editor);

@@ -59,6 +59,8 @@
   "edit": "编辑",
   "object": "对象",
   "import.originFile": "从本地导入",
+  "generateImage": "生成图片",
+  "generateImage.error": "无法插入生成的图片。",
   "import.svgFile": "导入 SVG 文件",
 
   "export.originFile": "导出到本地",

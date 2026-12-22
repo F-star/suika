@@ -72,3 +72,29 @@ Multi-user collaboration is implemented using yjs and the hocuspocus library (a 
 If you want to implement multi-user collaboration, you need to implement backend RESTful API services that this package uses, and provide WebSocket services based on hocuspocus.
 
 Additionally, you need to implement a frontend workspace project to manage drawings, supporting login, registration, creating drawings, opening drawings, deleting drawings, and authorization.
+
+### Optional local image generator
+
+A browser host can define `window.generateRaster` before the editor starts.
+Return a promise for a PNG, JPEG or WebP Blob, or null to cancel.
+The callback gets no canvas data. With no callback the menu is unchanged.
+
+For an offline check, place this block in the HTML head before the app script.
+
+```html
+<script>
+window.generateRaster = () => new Promise(resolve => {
+  const tile = document.createElement('canvas');
+  tile.width = 80;
+  tile.height = 40;
+  const ctx = tile.getContext('2d');
+  ctx.fillStyle = 'teal';
+  ctx.fillRect(0, 0, tile.width, tile.height);
+  tile.toBlob(resolve);
+});
+</script>
+```
+
+Choose **File → Generate image**. Check that the teal rectangle appears,
+then undo and redo. Returning `Promise.resolve(null)` should leave the canvas
+unchanged.
